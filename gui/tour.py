@@ -176,13 +176,13 @@ class TourOverlay(QWidget):
         mask = QPainterPath()
         mask.addRect(QRectF(self.rect()))
         cut = QPainterPath()
-        cut.addRoundedRect(hole, 10, 10)
+        cut.addRect(hole)
         p.fillPath(mask.subtracted(cut), MASK)
 
         # white outline around the field
         p.setPen(QPen(WHITE, 2))
         p.setBrush(Qt.NoBrush)
-        p.drawRoundedRect(hole, 10, 10)
+        p.drawRect(hole)
 
         # white line from the bubble to the field
         b = QRectF(self.bubble.geometry())

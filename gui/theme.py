@@ -11,7 +11,7 @@ from PySide6.QtGui import (QAction, QColor, QFont, QIcon, QPainter, QPainterPath
     QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QDialog, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget)
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QEvent, QObject, QTimer, QVariantAnimation
 
 from gui.device import fit_width
 from gui.i18n import tr
@@ -32,6 +32,45 @@ WARNING = "#d9a441"
 ERROR = "#e05555"
 SUCCESS = "#4cc38a"
 TEXT = "#ffffff"
+# Borders of the panels, dialogs and drawers (EDGE): none (transparent, so that
+# the layout does not move). The window uses SHARP_FRAME, the fields corner
+# brackets [ ] shown on hover only (FIELD_FRAME_HOVER) below.
+EDGE = "transparent"
+# The only borders of the application: the window outline, white at the
+# top-left and bottom-right corners (mirror images), fading to black towards
+# the two other corners.
+#   top:    white (left) -> black (right)    left:  white (top) -> black (bottom)
+#   bottom: black (left) -> white (right)    right: black (top) -> white (bottom)
+WINDOW_TOP_EDGE = ("qlineargradient(x1:0, y1:0, x2:1, y2:0, "
+                   "stop:0 rgba(255, 255, 255, 255), stop:1 rgba(0, 0, 0, 255))")
+WINDOW_LEFT_EDGE = ("qlineargradient(x1:0, y1:0, x2:0, y2:1, "
+                    "stop:0 rgba(255, 255, 255, 255), stop:1 rgba(0, 0, 0, 255))")
+WINDOW_BOTTOM_EDGE = ("qlineargradient(x1:0, y1:0, x2:1, y2:0, "
+                      "stop:0 rgba(0, 0, 0, 255), stop:1 rgba(255, 255, 255, 255))")
+WINDOW_RIGHT_EDGE = ("qlineargradient(x1:0, y1:0, x2:0, y2:1, "
+                     "stop:0 rgba(0, 0, 0, 255), stop:1 rgba(255, 255, 255, 255))")
+# the four lines of the window
+SHARP_FRAME = (f"border: none; border-top: 1px solid {WINDOW_TOP_EDGE}; "
+               f"border-left: 1px solid {WINDOW_LEFT_EDGE}; "
+               f"border-bottom: 1px solid {WINDOW_BOTTOM_EDGE}; "
+               f"border-right: 1px solid {WINDOW_RIGHT_EDGE};")
+
+
+def _brackets(reach: float = 0.14) -> str:
+    """Fields on hover: a "[" on the left and a "]" on the right, wrapping around
+    the corners:
+    * the left / right sides are solid white over their whole height;
+    * the returns on the top / bottom edges are white at the corners and fade out
+      over `reach` (fraction of the width)."""
+    w, t = "rgba(255, 255, 255, 235)", "rgba(255, 255, 255, 0)"
+    across = (f"qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {w}, stop:{reach} {t}, "
+              f"stop:{1 - reach} {t}, stop:1 {w})")
+    return (f"border: none; border-top: 1px solid {across}; border-bottom: 1px solid {across}; "
+            f"border-left: 1px solid {w}; border-right: 1px solid {w};")
+
+
+FIELD_FRAME = "border: 1px solid transparent;"   # at rest: no border (the layout does not move)
+FIELD_FRAME_HOVER = _brackets()                  # hover: [ ]
 CLOSE_HOVER = "#e81123"
 
 STYLESHEET = f"""
@@ -41,15 +80,14 @@ STYLESHEET = f"""
     font-size: 9pt;
 }}
 QMainWindow, QDialog {{ background: {BACKGROUND}; }}
-#Root {{ background: {BACKGROUND}; border: 1px solid {BORDER}; }}
-#Root[maxed="true"] {{ border: none; }}
+#Root {{ background: {BACKGROUND}; {SHARP_FRAME} }}
 #TitleBar {{ background: {BANNER}; border-bottom: 1px solid {BORDER}; }}
 #TitleText {{ font-size: 10pt; font-weight: 600; }}
 
 QGroupBox {{
     background: {PANEL};
-    border: 1px solid {BORDER};
-    border-radius: 10px;
+    border: 1px solid {EDGE};
+    border-radius: 0;
     margin-top: 14px;
     font-size: 11pt;
     font-weight: 600;
@@ -60,32 +98,31 @@ QGroupBox::title {{
     left: 16px;
     padding: 0 6px;
     background: {BACKGROUND};
-    border-radius: 4px;
+    border-radius: 0;
 }}
 QLabel {{ background: transparent; }}
 
 QLineEdit, QTextEdit, QPlainTextEdit {{
     background: {FIELD};
-    border: 1px solid {BORDER};
-    border-radius: 6px;
+    {FIELD_FRAME}
+    border-radius: 0;
     padding: 3px 6px;
     selection-background-color: {ACCENT};
     selection-color: {TEXT};
 }}
-QLineEdit:hover, QTextEdit:hover {{ border-color: {BORDER_HOVER}; }}
-QLineEdit:focus, QTextEdit:focus {{ border-color: {ACCENT}; }}
+QLineEdit:hover, QTextEdit:hover {{ {FIELD_FRAME_HOVER} }}
 QLineEdit:read-only {{ background: #151517; }}
 QLineEdit {{ lineedit-password-character: 9679; }}  /* filled white circles */
 QLineEdit QToolButton {{ background: transparent; border: none; padding: 0 2px; }}
-QLineEdit QToolButton:hover {{ background: {BUTTON_HOVER}; border-radius: 4px; }}
+QLineEdit QToolButton:hover {{ background: {BUTTON_HOVER}; border-radius: 0; }}
 
 /* Help side drawer */
 #SideDrawer {{
     background: {BANNER};
-    border: 1px solid {BORDER};
+    border: 1px solid {EDGE};
     border-right: none;
-    border-top-left-radius: 10px;
-    border-bottom-left-radius: 10px;
+    border-radius: 0;
+    border-radius: 0;
 }}
 #DrawerTitle {{ font-size: 11pt; font-weight: 600; }}
 #DrawerButton {{
@@ -94,7 +131,7 @@ QLineEdit QToolButton:hover {{ background: {BUTTON_HOVER}; border-radius: 4px; }
     font-size: 10pt;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: 0;
 }}
 #DrawerButton:hover {{ background: {BUTTON_HOVER}; border-color: {BORDER_HOVER}; }}
 #DrawerOption {{
@@ -103,32 +140,32 @@ QLineEdit QToolButton:hover {{ background: {BUTTON_HOVER}; border-radius: 4px; }
     margin-left: 28px;
     background: {FIELD};
     border: 1px solid {BORDER};
-    border-radius: 6px;
+    border-radius: 0;
 }}
 #DrawerOption:hover {{ border-color: {BORDER_HOVER}; }}
 #DrawerOption[selected="true"] {{ border-color: {ACCENT}; font-weight: 600; }}
-#DrawerToggle {{ background: {FIELD}; border: 1px solid {BORDER}; border-radius: 6px; }}
+#DrawerToggle {{ background: {FIELD}; border: 1px solid {BORDER}; border-radius: 0; }}
 #DrawerToggle:hover {{ border-color: {BORDER_HOVER}; }}
-#LoadingCard {{ background: {PANEL}; border: 1px solid {BORDER}; border-radius: 12px; }}
+#LoadingCard {{ background: {PANEL}; border: 1px solid {EDGE}; border-radius: 0; }}
 #LoadingText {{ font-size: 11pt; font-weight: 600; }}
 
 /* Progress of the encryption */
 QProgressBar {{
-    background: {FIELD}; border: 1px solid {BORDER}; border-radius: 6px;
+    background: {FIELD}; border: 1px solid {BORDER}; border-radius: 0;
     text-align: center; font-weight: 600;
 }}
-QProgressBar::chunk {{ background: {ACCENT}; border-radius: 5px; }}
+QProgressBar::chunk {{ background: {ACCENT}; border-radius: 0; }}
 
 /* Input images field: capacity + green / red indicator */
-#InfoField {{ background: #151517; border: 1px solid {BORDER}; border-radius: 6px; }}
-#InfoField:hover {{ border-color: {BORDER_HOVER}; }}
+#InfoField {{ background: #151517; {FIELD_FRAME} border-radius: 0; }}
+#InfoField:hover {{ {FIELD_FRAME_HOVER} }}
 #InfoText[empty="true"] {{ color: rgba(255, 255, 255, 115); }}
 #InfoState {{ font-weight: 600; }}
 #InfoState[state="ok"] {{ color: {SUCCESS}; }}
 #InfoState[state="missing"] {{ color: {ERROR}; }}
 
 /* Input images dialog */
-#SourceRow {{ background: {FIELD}; border: 1px solid {BORDER}; border-radius: 8px; }}
+#SourceRow {{ background: {FIELD}; border: 1px solid {BORDER}; border-radius: 0; }}
 #SourceRow:hover {{ border-color: {BORDER_HOVER}; }}
 #SourceName {{ font-weight: 600; }}
 #SourcePath, #SourceCount {{ font-size: 8pt; color: rgba(255, 255, 255, 150); }}
@@ -141,15 +178,13 @@ QPushButton[danger="true"]:hover {{ background: {ERROR}; }}
 QPushButton[danger="true"]:focus {{ border-color: {ERROR}; }}
 QPushButton:disabled {{ color: rgba(255, 255, 255, 90); border-color: {BORDER}; background: {BUTTON}; }}
 QMenu {{ padding: 4px; }}
-QMenu::item {{ padding: 6px 18px 6px 10px; border-radius: 4px; }}
+QMenu::item {{ padding: 6px 18px 6px 10px; border-radius: 0; }}
 
 /* Phone layout: [Encrypt | Decrypt] */
 #SegButton {{
     background: {BUTTON}; border: 1px solid {BORDER}; border-radius: 0;
     padding: 8px; font-size: 10pt; font-weight: 600;
 }}
-#SegButton[side="left"] {{ border-top-left-radius: 8px; border-bottom-left-radius: 8px; }}
-#SegButton[side="right"] {{ border-top-right-radius: 8px; border-bottom-right-radius: 8px; }}
 #SegButton:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
 #SegButton:focus {{ border-color: {BORDER}; }}
 #SegButton:checked:focus {{ border-color: {ACCENT}; }}
@@ -159,14 +194,14 @@ QMenu::item {{ padding: 6px 18px 6px 10px; border-radius: 4px; }}
 #VersionLabel {{ font-size: 8pt; color: rgba(255, 255, 255, 80); }}
 
 /* Guided tour */
-#TourBubble {{ background: {PANEL}; border: 1px solid {TEXT}; border-radius: 10px; }}
+#TourBubble {{ background: {PANEL}; border: 1px solid {EDGE}; border-radius: 0; }}
 #TourTitle {{ font-size: 11pt; font-weight: 600; }}
 #TourText {{ font-size: 10pt; }}
 
 QPushButton {{
     background: {BUTTON};
     border: 1px solid {BORDER};
-    border-radius: 6px;
+    border-radius: 0;
     padding: 4px 4px;
 }}
 QPushButton:hover {{ background: {BUTTON_HOVER}; border-color: {BORDER_HOVER}; }}
@@ -186,37 +221,37 @@ QPushButton:focus {{ border-color: {ACCENT}; }}
 
 /* Toggle slider */
 QSlider#ToggleSlider::groove:horizontal {{
-    height: 16px; border-radius: 8px; background: #3a3a41;
+    height: 16px; border-radius: 0; background: #3a3a41;
 }}
 QSlider#ToggleSlider[on="true"]::groove:horizontal {{ background: {ACCENT}; }}
 QSlider#ToggleSlider::sub-page:horizontal, QSlider#ToggleSlider::add-page:horizontal {{
     background: transparent;
 }}
 QSlider#ToggleSlider::handle:horizontal {{
-    background: {TEXT}; width: 12px; height: 12px; margin: 2px; border-radius: 6px;
+    background: {TEXT}; width: 12px; height: 12px; margin: 2px; border-radius: 0;
 }}
 
 /* Alerts */
-#DialogFrame {{ background: {BACKGROUND}; border: 1px solid {BORDER}; }}
+#DialogFrame {{ background: {BACKGROUND}; border: 1px solid {EDGE}; }}
 #DialogText {{ font-size: 10pt; }}
 
 /* Non-native file dialog and other generic widgets */
 QTreeView, QListView {{
-    background: {FIELD}; border: 1px solid {BORDER}; border-radius: 6px;
+    background: {FIELD}; border: 1px solid {BORDER}; border-radius: 0;
     selection-background-color: {ACCENT}; alternate-background-color: {PANEL};
 }}
 QHeaderView::section {{ background: {PANEL}; border: none; border-right: 1px solid {BORDER}; padding: 4px; }}
 QComboBox {{
-    background: {FIELD}; border: 1px solid {BORDER}; border-radius: 6px; padding: 3px 6px;
+    background: {FIELD}; border: 1px solid {BORDER}; border-radius: 0; padding: 3px 6px;
 }}
 QComboBox QAbstractItemView {{ background: {PANEL}; selection-background-color: {ACCENT}; }}
-QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 2px; }}
+QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: 0; padding: 2px; }}
 QToolButton:hover {{ background: {BUTTON_HOVER}; }}
 QMenu {{ background: {PANEL}; border: 1px solid {BORDER}; }}
 QMenu::item:selected {{ background: {ACCENT}; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; }}
-QScrollBar::handle {{ background: #3a3a41; border-radius: 4px; min-height: 24px; min-width: 24px; }}
+QScrollBar::handle {{ background: #3a3a41; border-radius: 0; min-height: 24px; min-width: 24px; }}
 QScrollBar::handle:hover {{ background: #4a4a52; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
@@ -239,6 +274,7 @@ def apply_theme(app: QApplication):
     pal.setColor(QPalette.PlaceholderText, QColor(255, 255, 255, 115))
     app.setPalette(pal)
     app.setStyleSheet(STYLESHEET)
+    app.installEventFilter(_BLUE_SWEEP)   # hover effect of the blue buttons
 
 
 def tinted_pixmap(path: str, color: str = TEXT) -> QPixmap:
@@ -252,6 +288,25 @@ def tinted_pixmap(path: str, color: str = TEXT) -> QPixmap:
     p.fillRect(out.rect(), QColor(color))
     p.end()
     return out
+
+
+def screen_scale(widget=None) -> float:
+    """Scale of the screen (1.5 for a display set to 150 %)."""
+    if widget is not None:
+        return widget.devicePixelRatioF()
+    screen = QApplication.primaryScreen()
+    return screen.devicePixelRatio() if screen else 1.0
+
+
+def crisp_logo(path: str, width: int, height: int, widget=None, color: str = TEXT) -> QPixmap:
+    """The (recoloured) logo reduced straight to the real resolution of the screen,
+    marked as high density: on a 150 % display a 210 x 73 logo is drawn from a
+    315 x 110 image instead of being enlarged (blurry)."""
+    scale = screen_scale(widget)
+    pm = tinted_pixmap(path, color).scaled(round(width * scale), round(height * scale),
+                                           Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    pm.setDevicePixelRatio(scale)
+    return pm
 
 
 # --- Icons (drawn by hand: no dependency on icon fonts) ------------------
@@ -416,7 +471,7 @@ class IconButton(QAbstractButton):
         if self.framed:   # looks like the other buttons of the form
             p.setPen(QPen(QColor(BORDER_HOVER if self.underMouse() else BORDER), 1))
             p.setBrush(QColor(BUTTON_HOVER if self.underMouse() and self.isEnabled() else BUTTON))
-            p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 6, 6)
+            p.drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5))
         elif self.underMouse():
             bg = QColor(CLOSE_HOVER) if self.kind == "close" else QColor(255, 255, 255, 30)
             if self.isDown():
@@ -424,7 +479,7 @@ class IconButton(QAbstractButton):
             p.setPen(Qt.NoPen)
             p.setBrush(bg)
             if self.round_hover:
-                p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 8, 8)
+                p.drawRect(r.adjusted(1, 1, -1, -1))
             else:
                 p.drawRect(r)
 
@@ -451,7 +506,7 @@ class TitleBar(QWidget):
         lay.setSpacing(10)
         if logo:
             icon = QLabel()
-            icon.setPixmap(tinted_pixmap(logo).scaledToHeight(14, Qt.SmoothTransformation))
+            icon.setPixmap(crisp_logo(logo, 200, 14, icon))
             lay.addWidget(icon)
         self.title = QLabel(title)
         self.title.setObjectName("TitleText")
@@ -873,3 +928,120 @@ class LoadingOverlay(QWidget):
 
     def focusNextPrevChild(self, _next):
         return True
+
+
+# --- Hover effect of the blue buttons ----------------------------------------
+class BlueHoverSweep(QObject):
+    """On hover, a light band crosses a blue button diagonally, from its top-left
+    to its bottom-right corner, then disappears (the button is blue again).
+    The border follows the band: where the band meets the outline, a white glow
+    runs along the edges on both sides at once (top then right edge, left then
+    bottom edge). Installed on the application, so every blue button gets it
+    (encrypt / decrypt, OK / Yes, Next, the selected phone tab).
+
+    Style sheets cannot animate, so each frame sets the same diagonal gradient
+    on the background (whiter blue in the band) and on the border (white in the
+    band), the band centred on the animation progress.
+    """
+    DURATION = 520          # ms for the band to cross the button
+    BAND = 0.10             # half-width of the band (fraction of the diagonal)
+    FADE = 0.025            # fade at the band edges: small = sharp
+    WHITE_MIX = 0.25        # how much white is added to the blue in the band
+
+    def __init__(self):
+        super().__init__()
+        self._anims = {}    # id(button) -> (animation, button)
+        base, white = QColor(ACCENT), QColor(TEXT)
+        m = self.WHITE_MIX
+        self.light = QColor(round(base.red() + (white.red() - base.red()) * m),
+                            round(base.green() + (white.green() - base.green()) * m),
+                            round(base.blue() + (white.blue() - base.blue()) * m))
+
+    @staticmethod
+    def is_blue(button) -> bool:
+        if not button.isEnabled():
+            return False
+        if button.objectName() in ("EncryptButton", "DecryptButton"):
+            return True
+        if button.objectName() == "SegButton":
+            return button.isChecked()
+        return button.property("primary") is True
+
+    def eventFilter(self, obj, event):
+        kind = event.type()
+        if kind in (QEvent.Enter, QEvent.MouseButtonPress,
+                    QEvent.MouseButtonRelease) and isinstance(obj, QPushButton):
+            if kind == QEvent.Enter and self.is_blue(obj):
+                self._play(obj)
+            elif kind == QEvent.MouseButtonPress and id(obj) in self._anims:
+                self._anims[id(obj)][0].stop()
+                obj.setStyleSheet(f"QPushButton {{ background: {ACCENT_PRESSED}; "
+                                  f"border-color: {ACCENT_PRESSED}; }}")
+            elif kind == QEvent.MouseButtonRelease and id(obj) in self._anims:
+                obj.setStyleSheet("")
+        return False
+
+    def _play(self, button):
+        key = id(button)
+        if key not in self._anims:
+            anim = QVariantAnimation(self)
+            anim.setDuration(self.DURATION)
+            anim.setEasingCurve(QEasingCurve.InOutCubic)
+            anim.setStartValue(0.0)
+            anim.setEndValue(1.0)
+            anim.valueChanged.connect(lambda v, b=button: self._paint(b, v))
+            anim.finished.connect(lambda b=button: self._clear(b))
+            button.destroyed.connect(lambda *_a, k=key: self._anims.pop(k, None))
+            self._anims[key] = (anim, button)
+        anim = self._anims[key][0]
+        if anim.state() != QVariantAnimation.Running:   # one crossing per hover
+            anim.start()
+
+    def _band(self, centre, inside: QColor, outside: QColor) -> str:
+        """Diagonal gradient: `inside` colour in the band centred on `centre`,
+        `outside` colour elsewhere, with sharp fades."""
+        lo, hi = centre - self.BAND, centre + self.BAND
+        f = self.FADE
+
+        def colour_at(x):
+            if lo + f <= x <= hi - f:
+                t = 1.0
+            elif x <= lo or x >= hi:
+                t = 0.0
+            elif x < lo + f:
+                t = (x - lo) / f
+            else:
+                t = (hi - x) / f
+            c = QColor(round(outside.red() + (inside.red() - outside.red()) * t),
+                       round(outside.green() + (inside.green() - outside.green()) * t),
+                       round(outside.blue() + (inside.blue() - outside.blue()) * t),
+                       round(outside.alpha() + (inside.alpha() - outside.alpha()) * t))
+            return f"rgba({c.red()}, {c.green()}, {c.blue()}, {c.alpha()})"
+
+        points = sorted({0.0, 1.0, *(x for x in (lo, lo + f, hi - f, hi) if 0.0 < x < 1.0)})
+        stops = ", ".join(f"stop:{x:.4f} {colour_at(x)}" for x in points)
+        return f"qlineargradient(x1:0, y1:0, x2:1, y2:1, {stops})"
+
+    def _paint(self, button, progress):
+        try:
+            if not self.is_blue(button):
+                button.setStyleSheet("")
+                return
+            # the band enters before the top-left corner and leaves after the
+            # bottom-right one
+            centre = -self.BAND + float(progress) * (1 + 2 * self.BAND)
+            background = self._band(centre, self.light, QColor(ACCENT))
+            border = self._band(centre, QColor(TEXT), QColor(ACCENT))
+            button.setStyleSheet(f"QPushButton {{ background: {background}; "
+                                 f"border: 1px solid {border}; }}")
+        except RuntimeError:                      # button already deleted
+            pass
+
+    def _clear(self, button):
+        try:
+            button.setStyleSheet("")              # blue again: no lasting effect
+        except RuntimeError:
+            pass
+
+
+_BLUE_SWEEP = BlueHoverSweep()

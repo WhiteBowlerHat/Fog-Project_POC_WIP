@@ -35,6 +35,7 @@ Fog-Project_POC_WIP/
 │   ├── logo.png
 │   ├── icon.png            # window icon
 │   └── icon.ico            # icon of the .exe
+├── mobile/                 # Flutter app for Android / iPhone (see mobile/README.md)
 ├── packaging/
 │   ├── app.spec            # PyInstaller: pyinstaller packaging/app.spec
 │   └── version_info.txt    # version shown in the .exe properties
@@ -93,14 +94,13 @@ The window has two parts:
 
 Errors (wrong key, missing images, message too large, ...) are shown in a dialog box.
 
-## Phone layout
+## Mobile app (Android / iPhone)
 
-```
-python -m gui --mobile
-```
+The `mobile/` folder holds a Flutter app with the same features, **compatible both ways** with this PC version:
+images made on a PC can be decrypted on the phone, and the other way round. Its engine is a bit-for-bit port of
+`fog/fastfog.py`, checked against it by tests. See [mobile/README.md](mobile/README.md) (build, tests).
 
-The window takes the size of a phone screen (Pixel 7, 412 × 915) and switches to a one-column layout: two buttons
-at the top choose **Encrypt** or **Decrypt**, the rest works the same way.
+On a PC, the phone layout of the desktop app can also be tried with `python -m gui --mobile` (Pixel 7 size).
 
 ## Windows executable
 

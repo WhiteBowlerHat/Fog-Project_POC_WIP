@@ -12,7 +12,7 @@ from gui.ui.main_window_ui2 import Ui_Fog
 from fog import CONVERTIBLE_FORMATS, NATIVE_EXTENSIONS, extensions_for
 from gui.i18n import LANGUAGES, format_size, language, set_language, tr
 from gui.theme import (WARNING, IconButton, LoadingOverlay, PasswordToggle, SideDrawer, TitleBar,
-    ToggleSlider, alert, apply_theme, confirm, make_icon, tinted_pixmap)
+    ToggleSlider, alert, apply_theme, confirm, crisp_logo, make_icon)
 from gui.paths import ICON, LOGO
 from gui.device import (IS_ANDROID, MOBILE, PHONE_SIZE, default_output_folder, screen_width,
     to_local_path)
@@ -42,7 +42,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_Fog):
         self.root.setAttribute(Qt.WA_StyledBackground)
         self.setCentralWidget(self.root)
         root_layout = QVBoxLayout(self.root)
-        root_layout.setContentsMargins(1, 1, 1, 1)
+        root_layout.setContentsMargins(1, 1, 1, 1)   # room for the border lines
         root_layout.setSpacing(0)
         self.titlebar = TitleBar(self, "Fog Project", logo=LOGO)
         if IS_ANDROID:
@@ -74,8 +74,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_Fog):
         # White logo (smaller), aspect ratio kept, with an italic tagline
         self.label.setScaledContents(False)
         self.label.setGeometry(QRect(321, 16, 210, 73))
-        self.label.setPixmap(tinted_pixmap(LOGO).scaled(
-            210, 73, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        self.label.setPixmap(crisp_logo(LOGO, 210, 73, self.label))   # sharp on HiDPI screens
         self.label.setAlignment(Qt.AlignCenter)
         self.Tagline = QLabel(content)
         self.Tagline.setObjectName("Tagline")
@@ -253,8 +252,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_Fog):
         lay.setSpacing(8)
         header = QHBoxLayout()
         self.label.setFixedSize(130, 45)
-        self.label.setPixmap(tinted_pixmap(LOGO).scaled(
-            130, 45, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        self.label.setPixmap(crisp_logo(LOGO, 130, 45, self.label))
         header.addWidget(self.label)
         header.addStretch()
         header.addWidget(self.SettingsButton)
@@ -427,7 +425,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_Fog):
             maxed = self.isMaximized()
             self.titlebar.update_state()
             self.root.setProperty("maxed", maxed)
-            self.root.layout().setContentsMargins(*(0, 0, 0, 0) if maxed else (1, 1, 1, 1))
+            self.root.layout().setContentsMargins(1, 1, 1, 1)   # border lines, maximized or not
             self.root.style().unpolish(self.root)
             self.root.style().polish(self.root)
         super().changeEvent(event)
