@@ -9,11 +9,18 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fog_mobile/main.dart';
+import 'package:fog_mobile/telegram/conversation_page.dart';
+import 'package:fog_mobile/telegram/fog_store.dart';
+import 'package:fog_mobile/telegram/key_page.dart';
+import 'package:fog_mobile/telegram/secret_detector.dart';
+import 'package:fog_mobile/telegram/telegram_service.dart';
 import 'package:fog_mobile/ui/app_state.dart';
+import 'package:fog_mobile/ui/theme.dart';
 
 Future<void> _loadFonts() async {
   final dir = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
@@ -30,8 +37,43 @@ Future<void> _loadFonts() async {
   await load('MaterialIcons', ['materialicons-regular.otf']);
 }
 
+/// A chat without Telegram: fixed messages, the picture comes from the fixtures.
+class _FakeTelegram extends TelegramService {
+  final List<TgMessage> messages;
+  _FakeTelegram(this.messages);
+  @override
+  Future<List<TgMessage>> history(int chatId, {int before = 0, int count = 60}) async =>
+      before == 0 ? messages : [];
+  @override
+  Future<void> openChat(int chatId) async {}
+  @override
+  Future<void> closeChat(int chatId) async {}
+  @override
+  Future<void> markRead(int chatId, List<int> ids) async {}
+  @override
+  Future<String> downloadPath(int fileId) async => File('test/fixtures/covers/photo.jpg').absolute.path;
+}
+
+class _FakeSecrets extends SecretDetector {
+  final Map<int, Reveal> reveals;
+  _FakeSecrets(super.tg, this.reveals);
+  @override
+  Future<Reveal> check(TgMessage m, {bool confirmed = false}) async => reveals[m.id] ?? Reveal.none;
+  @override
+  Future<void> learn(Iterable<TgMessage> list) async {}
+}
+
 void main() {
   setUpAll(_loadFonts);
+
+  /// Lets real asynchronous work (isolates: fingerprints) finish.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 250)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+  }
 
   Future<void> shot(WidgetTester tester, String lang, String name, Future<void> Function() action) async {
     tester.view.physicalSize = const Size(1080, 2400);
@@ -50,16 +92,147 @@ void main() {
     await expectLater(find.byType(FogApp), matchesGoldenFile('screenshots/$name.png'));
   }
 
+  testWidgets('home', (t) => shot(t, 'fr', 'home_fr', () async {}));
   testWidgets('encrypt', (t) => shot(t, 'fr', 'encrypt_fr', () async {
+        await t.tap(find.byKey(const Key('menu_crypto')));
+        await t.pumpAndSettle();
         await t.enterText(find.byType(TextField).at(0), 'secret');
         await t.tap(find.byType(TextField).at(0));
       }));
   testWidgets('decrypt', (t) => shot(t, 'fr', 'decrypt_fr', () async {
+        await t.tap(find.byKey(const Key('menu_crypto')));
+        await t.pumpAndSettle();
         await t.tap(find.text('Déchiffrer').first);
       }));
   testWidgets('settings', (t) => shot(t, 'fr', 'settings_fr', () async {
         await t.tap(find.byIcon(Icons.settings));
       }));
+  testWidgets('messages (Telegram set-up)', (t) => shot(t, 'fr', 'messages_fr', () async {
+        FlutterSecureStorage.setMockInitialValues({});
+        await t.tap(find.byKey(const Key('menu_hermes')));
+        await t.pumpAndSettle();
+      }));
+  testWidgets('conversation with a secret message', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({'language': 'fr'});
+    FlutterSecureStorage.setMockInitialValues({'chat_key_1': 'k'});
+    final state = await AppState.load();
+    final now = DateTime.now();
+    TgMessage msg(int id, bool out, int minutes, TgKind kind, {String text = '', String file = '', int album = 0}) =>
+        TgMessage(
+            id: id, chatId: 1, date: now.subtract(Duration(minutes: minutes)), outgoing: out, kind: kind,
+            text: text, fileName: file, fileId: file.isEmpty ? 0 : 7, size: 2400000, albumId: album);
+    final tg = _FakeTelegram([
+      msg(9, true, 0, TgKind.document, file: 'IMG_20261208_170307.png', album: 77),
+      msg(8, true, 0, TgKind.document, file: 'IMG_20261208_170306.png', album: 77),
+      msg(7, true, 0, TgKind.document, text: 'Le week-end en photos', file: 'IMG_20261208_170305.png', album: 77),
+      msg(6, true, 1, TgKind.text, text: 'Bien reçu, merci'),
+      msg(5, false, 3, TgKind.document, text: 'Regarde cette vue', file: 'IMG_20261208_101500.png'),
+      msg(4, false, 5, TgKind.document, file: 'IMG_20261208_165500.png'),
+      msg(3, true, 9, TgKind.text, text: 'Salut ! Ça va et toi ?'),
+      msg(2, false, 10, TgKind.text, text: 'Salut, ça va ?'),
+      msg(1, false, 3 * 24 * 60, TgKind.document, file: 'IMG_20261205_090000.png'), // older than the period
+    ]);
+    const sent = Reveal(SecretStatus.secret, text: 'Changement : on se retrouve au café.');
+    final secrets = _FakeSecrets(tg, {
+      5: const Reveal(SecretStatus.secret, text: 'Rendez-vous 18 h, quai nord.'),
+      7: sent, 8: sent, 9: sent,
+      4: const Reveal(SecretStatus.large, ids: {4}, bytes: 96 * 1024 * 1024),
+    });
+    await tester.pumpWidget(MaterialApp(
+      theme: fogTheme(),
+      debugShowCheckedModeBanner: false,
+      home: ConversationPage(
+          state: state, service: tg, secrets: secrets, chat: const TgChat(1, 'Alice', true)),
+    ));
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump();
+    }
+    await tester.tap(find.text('Touche pour afficher').first);
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump();
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/conversation_fr.png'));
+    // big secret: a warning before decrypting
+    await tester.tap(find.text('Déchiffrer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Message secret volumineux'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/conversation_large_fr.png'));
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    // an image older than the period: searched only on request
+    await tester.drag(find.byType(ListView), const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    expect(find.text('Chercher un message secret'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('secret_toggle')));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).last, 'On change de lieu');
+    await tester.pump();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/conversation_secret_fr.png'));
+  });
+  Future<void> keyScreen(WidgetTester tester, Map<String, String> storage) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({'language': 'fr'});
+    FlutterSecureStorage.setMockInitialValues(storage);
+    final state = await AppState.load();
+    await tester.pumpWidget(MaterialApp(
+      theme: fogTheme(),
+      debugShowCheckedModeBanner: false,
+      home: KeyPage(state: state, chat: const TgChat(1, 'Alice', true)),
+    ));
+    await settle(tester);
+  }
+
+  testWidgets('key: choice, QR code, password', (tester) async {
+    await keyScreen(tester, {});
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/key_choice_fr.png'));
+    await tester.tap(find.byKey(const Key('create_qr')));
+    await settle(tester);
+    expect(find.byKey(const Key('key_qr')), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/key_qr_fr.png'));
+    await tester.tap(find.text('Annuler'));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('password_mode')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('generate_password')));
+    await settle(tester);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/key_password_fr.png'));
+  });
+
+  testWidgets('key: a weak password is accepted, shown as not secure', (tester) async {
+    await keyScreen(tester, {});
+    await tester.tap(find.byKey(const Key('password_mode')));
+    await settle(tester);
+    Finder field(String k) => find.descendant(of: find.byKey(Key(k)), matching: find.byType(TextField));
+    await tester.enterText(field('password_1'), 'azerty');
+    await tester.pump();
+    await tester.enterText(field('password_2'), 'azerty');
+    await tester.pump();
+    expect(find.byKey(const Key('password_insecure')), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/key_weak_fr.png'));
+    await tester.ensureVisible(find.byKey(const Key('save_password')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save_password')));
+    await settle(tester);
+    // saved anyway, and still shown as not secure on the key screen
+    expect(find.text('Réafficher le mot de passe'), findsOneWidget);
+    expect(find.byKey(const Key('password_insecure')), findsOneWidget);
+  });
+
+  testWidgets('key: current key', (tester) async {
+    await keyScreen(tester, {'chat_key_1': ChatKey(KeyMode.qr, newQrSecret()).encode()});
+    expect(find.text('Réafficher le QR code'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/key_current_fr.png'));
+  });
+
   testWidgets('help en', (t) => shot(t, 'en', 'help_en', () async {
         await t.tap(find.byIcon(Icons.help_outline));
       }));

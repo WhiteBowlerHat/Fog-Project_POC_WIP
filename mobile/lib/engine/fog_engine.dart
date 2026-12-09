@@ -289,3 +289,23 @@ RecoverResult recover({
   tracker.finish('write');
   return RecoverResult(fileName, data);
 }
+
+/// True if `bytes` is a PNG carrying a Fog nonce (a "Nonce" text chunk): a
+/// cheap test, without decoding the pixels, before trying to recover.
+bool hasFogNonce(Uint8List bytes) {
+  try {
+    return readPngHeader(bytes).texts.containsKey(nonceKey);
+  } catch (_) {
+    return false;
+  }
+}
+
+/// The Fog nonce of a PNG (its "Nonce" text chunk), or null. All the images of
+/// one secret carry the same nonce: it tells which images go together.
+String? readFogNonce(Uint8List bytes) {
+  try {
+    return readPngHeader(bytes).texts[nonceKey];
+  } catch (_) {
+    return null;
+  }
+}

@@ -26,35 +26,44 @@ List<InputImage> _images(Object? list) => [
       for (final e in list as List) InputImage(e[0] as String, e[1] as Uint8List),
     ];
 
+/// Runs a job ("hide" or "recover") with the engine; the result as a map.
+Map<String, Object?> executeJob(Map<String, Object?> job, [Progress? progress]) {
+  if (job['op'] == 'hide') {
+    final r = hide(
+      key: job['key'] as String,
+      fileName: job['fileName'] as String,
+      data: job['data'] as Uint8List,
+      images: _images(job['images']),
+      storeNonce: job['storeNonce'] as bool,
+      extensions: (job['extensions'] as List).cast<String>().toSet(),
+      progress: progress,
+    );
+    return {
+      'nonce': r.nonce,
+      'bytes': r.embeddedBytes,
+      'images': [for (final o in r.images) [o.name, o.png]],
+    };
+  }
+  final r = recover(
+    key: job['key'] as String,
+    images: _images(job['images']),
+    nonce: job['nonce'] as String?,
+    progress: progress,
+  );
+  return {'fileName': r.fileName, 'data': r.data};
+}
+
+/// Runs a job in a background isolate, without any alert (messages of a
+/// conversation). Throws the engine's FogException.
+Future<Map<String, Object?>> runEngineQuietly(Map<String, Object?> job) =>
+    Isolate.run(() => executeJob(job));
+
 void _entry(List<Object?> init) {
   final port = init[0] as SendPort;
   final job = init[1] as Map<String, Object?>;
   void progress(String stage, double f) => port.send(['p', stage, f]);
   try {
-    if (job['op'] == 'hide') {
-      final r = hide(
-        key: job['key'] as String,
-        fileName: job['fileName'] as String,
-        data: job['data'] as Uint8List,
-        images: _images(job['images']),
-        storeNonce: job['storeNonce'] as bool,
-        extensions: (job['extensions'] as List).cast<String>().toSet(),
-        progress: progress,
-      );
-      port.send(['ok', {
-        'nonce': r.nonce,
-        'bytes': r.embeddedBytes,
-        'images': [for (final o in r.images) [o.name, o.png]],
-      }]);
-    } else {
-      final r = recover(
-        key: job['key'] as String,
-        images: _images(job['images']),
-        nonce: job['nonce'] as String?,
-        progress: progress,
-      );
-      port.send(['ok', {'fileName': r.fileName, 'data': r.data}]);
-    }
+    port.send(['ok', executeJob(job, progress)]);
   } on FogException catch (e) {
     port.send(['err', e.code, e.message, e.args]);
   } on OutOfMemoryError {

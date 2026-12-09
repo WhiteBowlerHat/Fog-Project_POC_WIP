@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Telegram messaging (TDLib) -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- scanning the QR code of a chat key (asked only then) -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="Fog"
         android:name="${applicationName}"

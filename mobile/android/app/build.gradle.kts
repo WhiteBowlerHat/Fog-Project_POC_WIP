@@ -6,12 +6,22 @@ plugins {
 
 android {
     namespace = "org.fogproject.fog_mobile"
-    compileSdk = flutter.compileSdkVersion
+    // 37: needed by permission_handler (camera permission for the key QR codes);
+    // only the SDK compiled against, the target SDK stays Flutter's
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // Native libraries (Flutter, TDLib) compressed in the APK: a much smaller
+    // file to download and share (they are unpacked once, at install time).
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     defaultConfig {

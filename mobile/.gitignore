@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Telegram API identifiers of the app (my.telegram.org): never published
+/telegram_api.json

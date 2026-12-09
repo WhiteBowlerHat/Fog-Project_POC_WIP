@@ -1,4 +1,4 @@
-// The interface starts, switches between Encrypt and Decrypt, checks the
+// The interface starts on the home screen, opens Eole & Achlys, switches between Encrypt and Decrypt, checks the
 // fields before running, and changes language.
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +16,12 @@ void main() {
     SharedPreferences.setMockInitialValues({'language': 'fr'});
     final state = await AppState.load();
     await tester.pumpWidget(FogApp(state: state));
+    await tester.pumpAndSettle();
+
+    // home screen: two buttons
+    expect(find.text('Eole & Achlys'), findsOneWidget);
+    expect(find.text('Hermes'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('menu_crypto')));
     await tester.pumpAndSettle();
 
     // encryption panel first

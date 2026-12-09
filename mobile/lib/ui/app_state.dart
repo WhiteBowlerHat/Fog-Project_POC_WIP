@@ -1,5 +1,5 @@
-// Settings kept between launches: language and the image formats converted to
-// PNG when "non-native images" is on.
+// Settings kept between launches: language, the image formats converted to
+// PNG when "non-native images" is on, and how far back Hermes decrypts.
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -10,12 +10,18 @@ import 'strings.dart';
 
 const formatLabels = {'jpg': 'JPG / JPEG', 'tiff': 'TIFF', 'bmp': 'BMP', 'webp': 'WEBP'};
 
+/// How far back Hermes looks for secrets by itself, in hours: from the last
+/// hour to one week. Older images are only read when asked.
+const decryptWindows = [1, 6, 24, 72, 168];
+const defaultDecryptWindow = 24;
+
 class AppState extends ChangeNotifier {
   final SharedPreferences _prefs;
   String _lang;
   final Map<String, bool> _formats;
+  int _windowHours;
 
-  AppState._(this._prefs, this._lang, this._formats);
+  AppState._(this._prefs, this._lang, this._formats, this._windowHours);
 
   static Future<AppState> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -26,7 +32,9 @@ class AppState extends ChangeNotifier {
     final formats = {
       for (final f in convertibleFormats.keys) f: prefs.getBool('conversion/$f') ?? true,
     };
-    return AppState._(prefs, lang, formats);
+    var window = prefs.getInt('decrypt_window_hours') ?? defaultDecryptWindow;
+    if (!decryptWindows.contains(window)) window = defaultDecryptWindow;
+    return AppState._(prefs, lang, formats, window);
   }
 
   String get language => _lang;
@@ -51,4 +59,17 @@ class AppState extends ChangeNotifier {
     _prefs.setBool('conversion/$f', on);
     notifyListeners();
   }
+
+  /// Hermes decrypts by itself the secrets of this period (hours).
+  int get decryptWindowHours => _windowHours;
+  Duration get decryptWindow => Duration(hours: _windowHours);
+
+  set decryptWindowHours(int hours) {
+    _windowHours = hours.clamp(decryptWindows.first, decryptWindows.last);
+    _prefs.setInt('decrypt_window_hours', _windowHours);
+    notifyListeners();
+  }
+
+  /// Is this message recent enough to be decrypted by itself?
+  bool inDecryptWindow(DateTime date) => DateTime.now().difference(date) <= decryptWindow;
 }

@@ -56,8 +56,12 @@ class _SharpButtonState extends State<SharpButton> with SingleTickerProviderStat
       mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (widget.icon != null) ...[Icon(widget.icon, size: 18, color: fg), const SizedBox(width: 8)],
-        Flexible(
+        if (widget.icon != null) ...[
+          Icon(widget.icon, size: 18, color: fg),
+          if (widget.label.isNotEmpty) const SizedBox(width: 8),
+        ],
+        if (widget.label.isNotEmpty)
+          Flexible(
           child: Text(widget.label,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -214,6 +218,9 @@ class FogField extends StatefulWidget {
   final bool secret;
   final String? showLabel, hideLabel;
   final TextInputAction action;
+  final TextInputType? keyboard;
+  final ValueChanged<String>? onChanged;
+  final bool multiline;
 
   const FogField({
     super.key,
@@ -223,6 +230,9 @@ class FogField extends StatefulWidget {
     this.showLabel,
     this.hideLabel,
     this.action = TextInputAction.next,
+    this.keyboard,
+    this.onChanged,
+    this.multiline = false,
   });
 
   @override
@@ -257,6 +267,10 @@ class _FogFieldState extends State<FogField> {
         enableSuggestions: !widget.secret,
         autocorrect: !widget.secret,
         textInputAction: widget.action,
+        keyboardType: widget.multiline ? TextInputType.multiline : widget.keyboard,
+        minLines: 1,
+        maxLines: widget.multiline ? 5 : 1,
+        onChanged: widget.onChanged,
         style: const TextStyle(color: Colors.white, fontSize: 15),
         decoration: InputDecoration(
           hintText: widget.hint,
