@@ -51,7 +51,8 @@ jobs:
         env:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
-        run: printf '{"TG_API_ID": %s, "TG_API_HASH": "%s"}\n' "$TG_API_ID" "$TG_API_HASH" > telegram_api.json
+        run: |
+          printf '{"TG_API_ID": %s, "TG_API_HASH": "%s"}\n' "$TG_API_ID" "$TG_API_HASH" > telegram_api.json
 
       - name: App Store Connect key
         env:
