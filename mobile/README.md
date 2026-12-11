@@ -188,6 +188,16 @@ Apple only builds iPhone apps on a Mac with Xcode. Two ways:
    On the iPhone: *Settings > Privacy & Security > Developer Mode* on (iOS 16+),
    then *Settings > General > VPN & Device Management* to trust the profile.
 
+**Publishing (TestFlight / App Store), still without a Mac**:
+`.github/workflows/ios-release.yml`, started by hand (*Actions > iOS release >
+Run workflow*). It signs with Xcode's automatic signing through an App Store
+Connect API key (the certificate and profile are created in the Apple
+account, no .p12) and uploads the build; the build number is the run number.
+Needs a paid Apple Developer account, the app created in App Store Connect
+with the bundle ID `org.fogproject.fogMobile`, and the secrets
+`APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (contents of the
+.p8 file of an API key with the Admin role). The app is iPhone only.
+
 **B. With a Mac**: `flutter build ios --release --dart-define-from-file=telegram_api.json`,
 then open `ios/Runner.xcworkspace` in Xcode, choose the team (Apple ID) in
 *Signing & Capabilities*, and run on the plugged-in iPhone.
