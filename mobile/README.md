@@ -203,4 +203,10 @@ Notes:
   screen in the app switcher and while the screen is recorded or mirrored.
 - Saved images go to *Files > On My iPhone > Fog*; one file is saved where
   the user chooses.
+- Without an iPhone: the same workflow's `screenshots` job runs the app on an
+  iPhone simulator (`integration_test/screens_test.dart`): engine hide/recover
+  in an isolate, TDLib up to the login screen, keys in the keychain, QR /
+  scan / password screens. Screenshots in the run's *Artifacts*,
+  `FogMobile-ios-screenshots`. Locally (Mac):
+  `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/screens_test.dart -d <simulator>`.
 - Not tested on a real iPhone yet.

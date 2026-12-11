@@ -63,3 +63,70 @@ jobs:
           name: FogMobile-ios
           path: mobile/build/FogMobile-ios.ipa
           retention-days: 14
+
+  # Runs the app on an iPhone simulator and takes screenshots of the main
+  # screens (integration_test/screens_test.dart). Result: "FogMobile-ios-screenshots".
+  screenshots:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.2'
+          cache: true
+
+      - name: Telegram identifiers
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          if [ -n "$TG_API_ID" ] && [ -n "$TG_API_HASH" ]; then
+            printf '{"TG_API_ID": %s, "TG_API_HASH": "%s"}\n' "$TG_API_ID" "$TG_API_HASH" > telegram_api.json
+          else
+            echo '{}' > telegram_api.json
+          fi
+
+      - run: flutter pub get
+
+      - name: Start an iPhone simulator
+        run: |
+          # the most recent iOS runtime, its first iPhone
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for runtime in sorted((r for r in devices if ".iOS-" in r), key=lambda r: [int(x) for x in r.split(".iOS-")[1].split("-")], reverse=True):
+              phones = [d for d in devices[runtime] if d["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"]); break
+          ')
+          if [ -z "$UDID" ]; then echo "::error::no iPhone simulator"; xcrun simctl list devices; exit 1; fi
+          xcrun simctl list devices | grep "$UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+
+      - name: Screens on the simulator
+        run: |
+          flutter drive --driver=test_driver/integration_test.dart \
+            --target=integration_test/screens_test.dart \
+            -d "$UDID" --dart-define-from-file=telegram_api.json
+
+      - name: Simulator screenshot (if the test failed)
+        if: failure()
+        run: |
+          mkdir -p build/ios_screenshots
+          xcrun simctl io "$UDID" screenshot build/ios_screenshots/zz_failure.png || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: FogMobile-ios-screenshots
+          path: mobile/build/ios_screenshots/
+          retention-days: 14
+          if-no-files-found: warn
