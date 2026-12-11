@@ -68,6 +68,10 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Fog uses the camera only to scan the QR code of a chat key.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Fog opens the pictures you choose, to hide a message in them or to read one.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Fog saves the pictures you ask it to save to your photos.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

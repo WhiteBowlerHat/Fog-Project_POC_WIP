@@ -1,5 +1,8 @@
-// Screens that show a key (QR code, password): on Android, no screenshot, no
-// screen recording, and a blank thumbnail in the recent apps (FLAG_SECURE).
+// Screens that show a key (QR code, password):
+// * Android: no screenshot, no screen recording, and a blank thumbnail in the
+//   recent apps (FLAG_SECURE);
+// * iOS (screenshots cannot be blocked): the screen is covered in the app
+//   switcher and while it is recorded or mirrored (see AppDelegate.swift).
 import 'dart:async';
 import 'dart:io';
 
@@ -18,7 +21,7 @@ class SecureScreen {
   }
 
   static Future<void> _set(bool on) async {
-    if (!Platform.isAndroid) return;
+    if (!Platform.isAndroid && !Platform.isIOS) return;
     try {
       await _channel.invokeMethod<void>('setSecure', {'on': on});
     } on MissingPluginException {

@@ -388,7 +388,21 @@ class _ConversationPageState extends State<ConversationPage> {
                         itemBuilder: (_, i) => _bubble(groups[i]),
                       ),
           ),
-          _composer(),
+          if (widget.chat.deleted)
+            // Nobody to write to any more: read-only (old secrets stay readable).
+            Container(
+              key: const Key('read_only'),
+              width: double.infinity,
+              color: FogColors.field,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(children: [
+                const Icon(Icons.person_off_outlined, size: 18, color: FogColors.dim),
+                const SizedBox(width: 10),
+                Expanded(child: Text(t('read_only_deleted'), style: const TextStyle(fontSize: 13, color: FogColors.dim))),
+              ]),
+            )
+          else
+            _composer(),
         ]),
       ),
     );

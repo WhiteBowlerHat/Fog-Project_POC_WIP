@@ -24,7 +24,8 @@ class TgChat {
   final int id;
   final String title;
   final bool private;
-  const TgChat(this.id, this.title, this.private);
+  final bool deleted; // a private chat with a deleted account ("Deleted Account")
+  const TgChat(this.id, this.title, this.private, {this.deleted = false});
 }
 
 enum TgKind { text, document, photo, other }
@@ -251,7 +252,16 @@ class TelegramService extends ChangeNotifier {
     final out = <TgChat>[];
     for (final id in ids.chatIds) {
       final c = await _call<td.Chat>(td.GetChat(chatId: id));
-      out.add(TgChat(c.id, c.title, c.type is td.ChatTypePrivate));
+      final type = c.type;
+      var deleted = false;
+      if (type is td.ChatTypePrivate) {
+        try {
+          deleted = (await _call<td.User>(td.GetUser(userId: type.userId))).type is td.UserTypeDeleted;
+        } on TgError {
+          // unknown user: shown as a normal chat
+        }
+      }
+      out.add(TgChat(c.id, c.title, type is td.ChatTypePrivate, deleted: deleted));
     }
     return out;
   }

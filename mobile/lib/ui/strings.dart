@@ -38,6 +38,9 @@ const _en = {
   'key_saved': 'Key saved.',
   'no_fog_messages': 'No Fog message in this chat yet.',
   'no_messages': 'No message in this chat yet.',
+  'show_deleted': 'Show the deleted accounts ({n})',
+  'deleted_account': 'Deleted account · read only',
+  'read_only_deleted': 'This account was deleted: read only, you can no longer reply.',
   'password_empty': 'Type a password, or generate one.',
   'password_insecure': 'This password is not secure: someone who gets the images could guess it. Prefer '
       '12 characters or more, of different kinds (lower and upper case, digits, symbols), or generate one. '
@@ -336,6 +339,9 @@ const _fr = {
   'key_saved': 'Clé enregistrée.',
   'no_fog_messages': 'Aucun message Fog dans cette conversation pour l’instant.',
   'no_messages': 'Aucun message dans cette conversation pour l’instant.',
+  'show_deleted': 'Afficher les comptes supprimés ({n})',
+  'deleted_account': 'Compte supprimé · lecture seule',
+  'read_only_deleted': 'Ce compte a été supprimé : lecture seule, tu ne peux plus répondre.',
   'password_empty': 'Saisis un mot de passe, ou génères-en un.',
   'password_insecure': "Ce mot de passe n'est pas sécurisé : quelqu'un qui récupère les images pourrait "
       "le deviner. Préfère 12 caractères ou plus, de types variés (minuscules, majuscules, chiffres, "

@@ -92,6 +92,10 @@ the official apps.
 - Limits: the "Nonce" text chunk of the PNG shows, to someone who analyses the
   file, that it was made by Fog (not what it hides). Detection works while
   Fog is open (no system notification in the background).
+- Chats with deleted accounts ("Deleted Account") are hidden by default; a
+  switch above the list shows them, dimmed. They open read-only: the history
+  and its secrets can be read (the key button stays available), but there is
+  no composer.
 - Not handled: sign-up of new accounts, e-mail login, QR login.
 
 TDLib binaries come from the `tdlib` package (prebuilt by third parties,
@@ -165,11 +169,38 @@ to the PATH to type `flutter` directly.
 
 ### iPhone
 
-The camera permission (QR codes) uses `permission_handler`: on the first Mac
-build, in `ios/Podfile`, add `'PERMISSION_CAMERA=1'` to
-`GCC_PREPROCESSOR_DEFINITIONS` (see the package's README).
+Apple only builds iPhone apps on a Mac with Xcode. Two ways:
 
+**A. Without a Mac: GitHub Actions** (`.github/workflows/ios.yml`)
 
-Building for iOS needs a **Mac with Xcode** (Apple does not allow it from
-Windows). On the Mac: `flutter build ios`, then install with Xcode (an Apple
-account is needed to put the app on a real iPhone).
+1. On GitHub, *Settings > Secrets and variables > Actions*, add the secrets
+   `TG_API_ID` and `TG_API_HASH` (same values as `telegram_api.json`).
+2. Push, or *Actions > iOS > Run workflow*. The run (about 15 min) tests,
+   builds, and leaves an **unsigned** `FogMobile-ios.ipa` in the run's
+   *Artifacts* (kept 14 days).
+   The .ipa contains the Telegram identifiers, like the APK: on a public
+   repository, anyone signed in to GitHub can download artifacts.
+3. Sign and install it from Windows with **Sideloadly** (or AltStore) and an
+   Apple ID, iPhone plugged in by USB:
+   - free Apple ID: the app works for 7 days, then must be installed again
+     (3 apps at most);
+   - paid Apple Developer account (99 €/year): 1 year, and TestFlight.
+   On the iPhone: *Settings > Privacy & Security > Developer Mode* on (iOS 16+),
+   then *Settings > General > VPN & Device Management* to trust the profile.
+
+**B. With a Mac**: `flutter build ios --release --dart-define-from-file=telegram_api.json`,
+then open `ios/Runner.xcworkspace` in Xcode, choose the team (Apple ID) in
+*Signing & Capabilities*, and run on the plugged-in iPhone.
+
+Notes:
+- Minimum iOS 15. TDLib for iOS is downloaded and linked by the `tdlib`
+  package at build time; the plugins come through Swift Package Manager.
+- The camera permission (QR codes) is turned on from `NSCameraUsageDescription`
+  in `Info.plist` (`permission_handler` with Swift Package Manager: no Podfile
+  to edit). If Flutter ever falls back to CocoaPods, add
+  `'PERMISSION_CAMERA=1'` to `GCC_PREPROCESSOR_DEFINITIONS` in `ios/Podfile`.
+- Key screens: iOS cannot block screenshots as Android does; Fog covers the
+  screen in the app switcher and while the screen is recorded or mirrored.
+- Saved images go to *Files > On My iPhone > Fog*; one file is saved where
+  the user chooses.
+- Not tested on a real iPhone yet.

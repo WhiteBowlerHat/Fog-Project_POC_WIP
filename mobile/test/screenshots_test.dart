@@ -17,6 +17,7 @@ import 'package:fog_mobile/main.dart';
 import 'package:fog_mobile/telegram/conversation_page.dart';
 import 'package:fog_mobile/telegram/fog_store.dart';
 import 'package:fog_mobile/telegram/key_page.dart';
+import 'package:fog_mobile/telegram/telegram_page.dart';
 import 'package:fog_mobile/telegram/secret_detector.dart';
 import 'package:fog_mobile/telegram/telegram_service.dart';
 import 'package:fog_mobile/ui/app_state.dart';
@@ -52,6 +53,26 @@ class _FakeTelegram extends TelegramService {
   Future<void> markRead(int chatId, List<int> ids) async {}
   @override
   Future<String> downloadPath(int fileId) async => File('test/fixtures/covers/photo.jpg').absolute.path;
+}
+
+/// A signed-in account with a few chats, two of them with deleted accounts.
+class _FakeChats extends _FakeTelegram {
+  _FakeChats()
+      : super([
+          for (final (id, out, text) in [(2, true, 'À bientôt !'), (1, false, 'Je supprime mon compte demain.')])
+            TgMessage(
+                id: id, chatId: 2, date: DateTime(2026, 12, 1, 18, id), outgoing: out, kind: TgKind.text, text: text),
+        ]) {
+    state = TgState.ready;
+  }
+  @override
+  Future<List<TgChat>> chats({int limit = 200}) async => const [
+        TgChat(1, 'Alice', true),
+        TgChat(2, 'Deleted Account', true, deleted: true),
+        TgChat(3, 'Projet Fog', false),
+        TgChat(4, 'Deleted Account', true, deleted: true),
+        TgChat(5, 'Bob', true),
+      ];
 }
 
 class _FakeSecrets extends SecretDetector {
@@ -190,6 +211,38 @@ void main() {
     ));
     await settle(tester);
   }
+
+  testWidgets('hermes: deleted accounts hidden, then shown dimmed', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({'language': 'fr'});
+    FlutterSecureStorage.setMockInitialValues({'chat_key_1': 'k'});
+    final state = await AppState.load();
+    final tg = _FakeChats();
+    await tester.pumpWidget(MaterialApp(
+      theme: fogTheme(),
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(body: TelegramPage(state: state, service: tg, secrets: _FakeSecrets(tg, const {}))),
+    ));
+    await settle(tester);
+    expect(find.text('Deleted Account'), findsNothing); // hidden by default
+    expect(find.text('Afficher les comptes supprimés (2)'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/hermes_chats_fr.png'));
+    await tester.tap(find.byKey(const Key('show_deleted')));
+    await settle(tester);
+    expect(find.text('Deleted Account'), findsNWidgets(2));
+    expect(state.showDeletedChats, isTrue); // kept for the next launches
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/hermes_chats_deleted_fr.png'));
+    // a deleted account opens read-only: no key question, no composer
+    await tester.tap(find.byKey(const ValueKey('deleted_2')));
+    await settle(tester);
+    expect(find.byType(ConversationPage), findsOneWidget);
+    expect(find.byKey(const Key('read_only')), findsOneWidget);
+    expect(find.byKey(const Key('secret_toggle')), findsNothing);
+    expect(find.text('Je supprime mon compte demain.'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/conversation_deleted_fr.png'));
+  });
 
   testWidgets('key: choice, QR code, password', (tester) async {
     await keyScreen(tester, {});

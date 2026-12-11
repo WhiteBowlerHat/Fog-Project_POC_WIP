@@ -95,10 +95,25 @@ class _TelegramPageState extends State<TelegramPage> {
     ));
   }
 
-  /// Opens a chat; without a key, first offers to set one.
+  /// A chat with a deleted account: dimmed, opened read-only (nobody to
+  /// write to any more).
+  Widget _deletedTile(Strings t, TgChat c) => Material(
+        color: FogColors.field,
+        child: ListTile(
+          key: ValueKey('deleted_${c.id}'),
+          leading: const Icon(Icons.person_off_outlined, color: FogColors.dim),
+          title: Text(c.title, overflow: TextOverflow.ellipsis, style: const TextStyle(color: FogColors.dim)),
+          subtitle: Text(t('deleted_account'), style: const TextStyle(fontSize: 12, color: FogColors.dim)),
+          trailing: _withKey.contains(c.id) ? const Icon(Icons.key, color: FogColors.dim, size: 20) : null,
+          onTap: () => _open(c),
+        ),
+      );
+
+  /// Opens a chat; without a key, first offers to set one (not for a
+  /// deleted account: the key button stays available inside).
   Future<void> _open(TgChat c) async {
     final t = widget.state.t;
-    if (await ChatKeys.get(c.id) == null && mounted) {
+    if (!c.deleted && await ChatKeys.get(c.id) == null && mounted) {
       final setKey = await confirmFog(context, t('no_key_title'), t('no_key_question', {'chat': c.title}),
           yes: t('set_key'), no: t('later'));
       if (!mounted) return;
@@ -237,7 +252,11 @@ class _TelegramPageState extends State<TelegramPage> {
 
   Widget _ready(Strings t) {
     final q = _search.text.trim().toLowerCase();
-    final chats = (_chats ?? const <TgChat>[]).where((c) => q.isEmpty || c.title.toLowerCase().contains(q)).toList();
+    final showDeleted = widget.state.showDeletedChats;
+    final deletedCount = (_chats ?? const <TgChat>[]).where((c) => c.deleted).length;
+    final chats = (_chats ?? const <TgChat>[])
+        .where((c) => (showDeleted || !c.deleted) && (q.isEmpty || c.title.toLowerCase().contains(q)))
+        .toList();
     return RefreshIndicator(
       onRefresh: _loadChats,
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
@@ -248,6 +267,23 @@ class _TelegramPageState extends State<TelegramPage> {
         ]),
         const SizedBox(height: 12),
         FogField(controller: _search, hint: t('search'), action: TextInputAction.search, onChanged: (_) => setState(() {})),
+        if (deletedCount > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(children: [
+              const Icon(Icons.person_off_outlined, size: 18, color: FogColors.dim),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(t('show_deleted', {'n': deletedCount}),
+                    style: const TextStyle(fontSize: 13, color: FogColors.dim)),
+              ),
+              Switch(
+                key: const Key('show_deleted'),
+                value: showDeleted,
+                onChanged: (v) => setState(() => widget.state.showDeletedChats = v),
+              ),
+            ]),
+          ),
         const SizedBox(height: 8),
         if (_chats == null)
           const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
@@ -255,6 +291,9 @@ class _TelegramPageState extends State<TelegramPage> {
           Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(t('no_chats'))))
         else
           for (final c in chats)
+            if (c.deleted)
+              _deletedTile(t, c)
+            else
             Material(
               color: FogColors.field,
               child: ListTile(

@@ -20,8 +20,9 @@ class AppState extends ChangeNotifier {
   String _lang;
   final Map<String, bool> _formats;
   int _windowHours;
+  bool _showDeleted;
 
-  AppState._(this._prefs, this._lang, this._formats, this._windowHours);
+  AppState._(this._prefs, this._lang, this._formats, this._windowHours, this._showDeleted);
 
   static Future<AppState> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -34,7 +35,7 @@ class AppState extends ChangeNotifier {
     };
     var window = prefs.getInt('decrypt_window_hours') ?? defaultDecryptWindow;
     if (!decryptWindows.contains(window)) window = defaultDecryptWindow;
-    return AppState._(prefs, lang, formats, window);
+    return AppState._(prefs, lang, formats, window, prefs.getBool('show_deleted_chats') ?? false);
   }
 
   String get language => _lang;
@@ -67,6 +68,15 @@ class AppState extends ChangeNotifier {
   set decryptWindowHours(int hours) {
     _windowHours = hours.clamp(decryptWindows.first, decryptWindows.last);
     _prefs.setInt('decrypt_window_hours', _windowHours);
+    notifyListeners();
+  }
+
+  /// Hermes also lists the chats with deleted accounts (off by default).
+  bool get showDeletedChats => _showDeleted;
+
+  set showDeletedChats(bool on) {
+    _showDeleted = on;
+    _prefs.setBool('show_deleted_chats', on);
     notifyListeners();
   }
 

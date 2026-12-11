@@ -1,0 +1,65 @@
+# Builds the iPhone app on a GitHub Mac (no Mac needed at home).
+# Result: an UNSIGNED FogMobile-ios.ipa in the run's "Artifacts", to sign and
+# install from Windows (Sideloadly, AltStore...) or with Xcode, see
+# mobile/README.md > iPhone.
+#
+# Telegram identifiers: repository Settings > Secrets and variables > Actions,
+# secrets TG_API_ID and TG_API_HASH. Without them the app asks for them.
+name: iOS
+
+on:
+  workflow_dispatch: # "Run workflow" button in the Actions tab
+  push:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/ios.yml'
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.2' # same as on the PC
+          cache: true
+
+      - name: Telegram identifiers
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          if [ -n "$TG_API_ID" ] && [ -n "$TG_API_HASH" ]; then
+            printf '{"TG_API_ID": %s, "TG_API_HASH": "%s"}\n' "$TG_API_ID" "$TG_API_HASH" > telegram_api.json
+          else
+            echo '{}' > telegram_api.json
+            echo "::warning::No TG_API_ID / TG_API_HASH secrets: Hermes will ask for identifiers."
+          fi
+
+      - run: flutter pub get
+
+      - name: Tests
+        run: flutter test --exclude-tags screenshots
+
+      - name: Build (no signature)
+        run: flutter build ios --release --no-codesign --dart-define-from-file=telegram_api.json
+
+      - name: Package the .ipa
+        run: |
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../FogMobile-ios.ipa Payload)
+          ls -lh build/FogMobile-ios.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FogMobile-ios
+          path: mobile/build/FogMobile-ios.ipa
+          retention-days: 14
