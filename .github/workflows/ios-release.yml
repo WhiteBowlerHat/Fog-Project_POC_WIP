@@ -18,7 +18,7 @@ on:
 
 jobs:
   testflight:
-    runs-on: macos-latest
+    runs-on: macos-latest # TODO before April 2027: xcode-27 (see README > iPhone)
     timeout-minutes: 90
     defaults:
       run:

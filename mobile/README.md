@@ -167,6 +167,32 @@ to the PATH to type `flutter` directly.
    the debug key: fine for your own phones, not for the Play Store.
 3. Install it on the phone (copy the file and open it, or `adb install`).
 
+**Publishing (Google Play)**: `.github/workflows/android-release.yml`,
+started by hand (*Actions > Android release > Run workflow*). It builds an
+App Bundle (`.aab`) signed with the **upload key**, keeps it in the run's
+*Artifacts* (`FogMobile-android-aab`) and sends it to a Google Play track
+(`internal` by default, as a `draft` to roll out in the Play Console). The
+version code is the run number; Google Play re-signs the app with its own key
+(Play App Signing). Package name: `org.fogproject.fog_mobile` (definitive).
+- Upload key, made once and kept **outside the repository** (with its
+  password, in a safe place):
+  ```
+  & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore $HOME\fog-upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+  ```
+- Secrets: `ANDROID_KEYSTORE_BASE64` (the .jks file in base64:
+  `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\fog-upload-keystore.jks")) | Set-Clipboard`),
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`upload`), and
+  `PLAY_SERVICE_ACCOUNT_JSON` (JSON key of a Google Cloud service account,
+  with the *Google Play Android Developer API* enabled, invited in the Play
+  Console under *Users and permissions* with release rights on the app).
+- The very first bundle must be uploaded by hand in the Play Console: run
+  the workflow with *send* unchecked, download the artifact, upload it in
+  *Test and release > Testing > Internal testing*.
+- Locally, `android/key.properties` (ignored by git) with `storeFile`,
+  `storePassword`, `keyAlias`, `keyPassword` signs release builds with the
+  upload key; without it they use the debug key. An APK signed with the
+  debug key cannot be updated by the Google Play version: uninstall it first.
+
 ### iPhone
 
 Apple only builds iPhone apps on a Mac with Xcode. Two ways:
@@ -219,4 +245,10 @@ Notes:
   scan / password screens. Screenshots in the run's *Artifacts*,
   `FogMobile-ios-screenshots`. Locally (Mac):
   `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/screens_test.dart -d <simulator>`.
+- **To do before April 2027**: Apple will only accept apps built with the
+  iOS 27 SDK (Xcode 27); builds made on `macos-latest` (Xcode 26.6) get the
+  warning ITMS-90725. In `.github/workflows/ios.yml` and `ios-release.yml`,
+  replace `runs-on: macos-latest` with `runs-on: xcode-27`, run the *iOS*
+  workflow first (tests, build, simulator), and update Flutter if Xcode 27
+  breaks the build; then run *iOS release*.
 - Not tested on a real iPhone yet.

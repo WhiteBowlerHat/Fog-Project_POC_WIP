@@ -16,7 +16,7 @@ on:
 
 jobs:
   ios:
-    runs-on: macos-latest
+    runs-on: macos-latest # TODO before April 2027: xcode-27 (see README > iPhone)
     timeout-minutes: 60
     defaults:
       run:
@@ -67,7 +67,7 @@ jobs:
   # Runs the app on an iPhone simulator and takes screenshots of the main
   # screens (integration_test/screens_test.dart). Result: "FogMobile-ios-screenshots".
   screenshots:
-    runs-on: macos-latest
+    runs-on: macos-latest # TODO before April 2027: xcode-27 (see README > iPhone)
     timeout-minutes: 60
     defaults:
       run:
