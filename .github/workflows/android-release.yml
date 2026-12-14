@@ -95,6 +95,20 @@ jobs:
             echo "keyPassword=$ANDROID_KEYSTORE_PASSWORD"
           } > android/key.properties
 
+      # Installed beforehand, with retries: when Gradle downloads it itself,
+      # a broken download fails the whole build. Version = flutter.ndkVersion
+      # (if a Flutter update changes it, Gradle downloads the new one).
+      - name: Android NDK
+        run: |
+          NDK=28.2.13676358
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          for i in 1 2 3; do
+            if [ -f "$ANDROID_HOME/ndk/$NDK/source.properties" ]; then break; fi
+            rm -rf "$ANDROID_HOME/ndk/$NDK"
+            "$SDKM" --install "ndk;$NDK" > /dev/null || { echo "attempt $i failed"; sleep 15; }
+          done
+          test -f "$ANDROID_HOME/ndk/$NDK/source.properties"
+
       - run: flutter pub get
 
       - name: Tests
