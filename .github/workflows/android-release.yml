@@ -47,6 +47,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Gradle dependencies kept between runs: fewer downloads from Maven
+          # Central (which answers "429 Too Many Requests" to busy runners)
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/*.gradle*
+            mobile/android/app/*.gradle*
+            mobile/android/gradle/wrapper/gradle-wrapper.properties
 
       - uses: subosito/flutter-action@v2
         with:
@@ -116,9 +123,18 @@ jobs:
 
       - name: Build the App Bundle (version code = run number)
         run: |
-          flutter build appbundle --release \
-            --build-number=${{ github.run_number }} \
-            --dart-define-from-file=telegram_api.json
+          # retried after 1 then 2 minutes: Maven Central may refuse
+          # downloads for a while ("429 Too Many Requests")
+          for wait in 60 120 0; do
+            if flutter build appbundle --release \
+                --build-number=${{ github.run_number }} \
+                --dart-define-from-file=telegram_api.json; then
+              break
+            fi
+            if [ "$wait" = 0 ]; then echo "::error::Build failed 3 times"; exit 1; fi
+            echo "::warning::Build failed, new attempt in $wait s"
+            sleep "$wait"
+          done
           # refuse an unsigned bundle or one signed with the debug key
           certs=$(keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab)
           case "$certs" in
