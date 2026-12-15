@@ -21,8 +21,9 @@ class AppState extends ChangeNotifier {
   final Map<String, bool> _formats;
   int _windowHours;
   bool _showDeleted;
+  bool _notifications;
 
-  AppState._(this._prefs, this._lang, this._formats, this._windowHours, this._showDeleted);
+  AppState._(this._prefs, this._lang, this._formats, this._windowHours, this._showDeleted, this._notifications);
 
   static Future<AppState> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -35,7 +36,8 @@ class AppState extends ChangeNotifier {
     };
     var window = prefs.getInt('decrypt_window_hours') ?? defaultDecryptWindow;
     if (!decryptWindows.contains(window)) window = defaultDecryptWindow;
-    return AppState._(prefs, lang, formats, window, prefs.getBool('show_deleted_chats') ?? false);
+    return AppState._(prefs, lang, formats, window, prefs.getBool('show_deleted_chats') ?? false,
+        prefs.getBool('notifications') ?? true);
   }
 
   String get language => _lang;
@@ -77,6 +79,15 @@ class AppState extends ChangeNotifier {
   set showDeletedChats(bool on) {
     _showDeleted = on;
     _prefs.setBool('show_deleted_chats', on);
+    notifyListeners();
+  }
+
+  /// A notification when a Telegram message arrives (on by default).
+  bool get notifications => _notifications;
+
+  set notifications(bool on) {
+    _notifications = on;
+    _prefs.setBool('notifications', on);
     notifyListeners();
   }
 

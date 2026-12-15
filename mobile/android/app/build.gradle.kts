@@ -24,6 +24,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // required by flutter_local_notifications (Hermes notifications)
+        isCoreLibraryDesugaringEnabled = true
     }
 
     // Native libraries (Flutter, TDLib) compressed in the APK: a much smaller
@@ -74,4 +76,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

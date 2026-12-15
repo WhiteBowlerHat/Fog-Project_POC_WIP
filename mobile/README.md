@@ -92,6 +92,16 @@ the official apps.
 - Limits: the "Nonce" text chunk of the PNG shows, to someone who analyses the
   file, that it was made by Fog (not what it hides). Detection works while
   Fog is open (no system notification in the background).
+- The chat list shows each chat as a big tile: Telegram profile picture
+  (blurred thumbnail until downloaded, initials when there is none), name,
+  last message and its time.
+- **Notifications**: once signed in, TDLib starts with the app and a
+  notification (name of the chat and number of messages, never the content)
+  shows for each message received in a chat not muted in Telegram (channels
+  excluded). They are made by the phone (`flutter_local_notifications`, no
+  push server), so they only come while the app runs, in the foreground or in
+  the background, until the system stops it. Tapping one opens the chat.
+  Switch in *Settings*; the permission is asked once signed in.
 - Chats with deleted accounts ("Deleted Account") are hidden by default; a
   switch above the list shows them, dimmed. They open read-only: the history
   and its secrets can be read (the key button stays available), but there is

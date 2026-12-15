@@ -13,6 +13,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tdlib/td_runtime.dart' as td;
 
 import '../engine/container.dart' show fogExtension;
@@ -25,7 +26,19 @@ class TgChat {
   final String title;
   final bool private;
   final bool deleted; // a private chat with a deleted account ("Deleted Account")
-  const TgChat(this.id, this.title, this.private, {this.deleted = false});
+  final int photoFileId; // small profile picture (0: none)
+  final Uint8List? thumb; // tiny blurred picture, shown until the photo is downloaded
+  final TgMessage? last; // last message of the chat
+  const TgChat(this.id, this.title, this.private,
+      {this.deleted = false, this.photoFileId = 0, this.thumb, this.last});
+}
+
+/// What the notifications need to know about a chat.
+class TgChatInfo {
+  final String title;
+  final bool muted; // muted in Telegram
+  final bool channel;
+  const TgChatInfo(this.title, {this.muted = false, this.channel = false});
 }
 
 enum TgKind { text, document, photo, other }
@@ -109,9 +122,28 @@ class TelegramService extends ChangeNotifier {
   /// (chat id, message ids) deleted.
   Stream<(int, List<int>)> get deletedMessages => _deleted.stream;
 
+  /// Set while signed in to Telegram: TDLib is then started with the app, so
+  /// that messages can be notified without opening Hermes first.
+  static const sessionKey = 'tg_session';
+
+  static Future<bool> hadSession() async => (await SharedPreferences.getInstance()).getBool(sessionKey) ?? false;
+
+  static Future<void> _rememberSession(bool on) async =>
+      (await SharedPreferences.getInstance()).setBool(sessionKey, on);
+
+  bool _started = false;
+
+  /// Starts TDLib once (the next calls do nothing).
+  Future<void> ensureStarted() async {
+    if (_started) return;
+    _started = true;
+    await init();
+  }
+
   /// Starts TDLib: with the identifiers built into the app, otherwise with
   /// those entered once (developer builds).
   Future<void> init() async {
+    _started = true;
     if (hasEmbeddedApi) {
       await _start(embeddedApiId, embeddedApiHash);
       return;
@@ -192,11 +224,13 @@ class TelegramService extends ChangeNotifier {
           _set(TgState.waitPassword);
         case td.AuthorizationStateReady():
           _set(TgState.ready);
+          await _rememberSession(true);
         case td.AuthorizationStateLoggingOut() || td.AuthorizationStateClosing():
           _set(TgState.loggingOut);
         case td.AuthorizationStateClosed():
           // after a log-out: a new client to be able to sign in again
           _client = null;
+          await _rememberSession(false);
           await init();
         default: // email, registration, QR on another device, premium: not handled here
           _set(TgState.unsupported);
@@ -261,9 +295,40 @@ class TelegramService extends ChangeNotifier {
           // unknown user: shown as a normal chat
         }
       }
-      out.add(TgChat(c.id, c.title, type is td.ChatTypePrivate, deleted: deleted));
+      final photo = c.photo;
+      Uint8List? thumb;
+      try {
+        final data = photo?.minithumbnail?.data;
+        if (data != null && data.isNotEmpty) thumb = base64.decode(data);
+      } on FormatException {
+        // no blurred picture
+      }
+      out.add(TgChat(c.id, c.title, type is td.ChatTypePrivate,
+          deleted: deleted,
+          photoFileId: photo?.small.id ?? 0,
+          thumb: thumb,
+          last: c.lastMessage == null ? null : _message(c.lastMessage!)));
     }
     return out;
+  }
+
+  /// Title and notification settings of a chat (answered from TDLib's cache).
+  Future<TgChatInfo> chatInfo(int chatId) async {
+    final c = await _call<td.Chat>(td.GetChat(chatId: chatId));
+    final type = c.type;
+    return TgChatInfo(c.title,
+        muted: c.notificationSettings.muteFor > 0,
+        channel: type is td.ChatTypeSupergroup && type.isChannel);
+  }
+
+  /// The local path of a small file (profile picture), downloaded if needed.
+  Future<String?> smallFile(int fileId) async {
+    try {
+      final path = await downloadPath(fileId);
+      return path.isEmpty ? null : path;
+    } on TgError {
+      return null;
+    }
   }
 
   TgMessage _message(td.Message m) {

@@ -66,8 +66,10 @@ class _FakeChats extends _FakeTelegram {
     state = TgState.ready;
   }
   @override
-  Future<List<TgChat>> chats({int limit = 200}) async => const [
-        TgChat(1, 'Alice', true),
+  Future<List<TgChat>> chats({int limit = 200}) async => [
+        TgChat(1, 'Alice', true,
+            last: TgMessage(
+                id: 1, chatId: 1, date: DateTime(2026, 12, 12, 18, 30), outgoing: false, kind: TgKind.text, text: 'On se voit demain ?')),
         TgChat(2, 'Deleted Account', true, deleted: true),
         TgChat(3, 'Projet Fog', false),
         TgChat(4, 'Deleted Account', true, deleted: true),

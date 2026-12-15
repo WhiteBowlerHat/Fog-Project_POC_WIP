@@ -30,6 +30,12 @@ serveur, pas de compte Fog, pas de publicité ni de statistiques d'usage.
 - Les messages secrets sont chiffrés avant l'envoi : Telegram ne voit qu'une
   image.
 
+## Notifications
+Quand un message Telegram arrive, Fog peut afficher une notification créée
+par le téléphone lui-même (aucun serveur de notifications). Elle indique
+seulement le nom de la conversation, jamais le contenu du message. Elles se
+désactivent dans les paramètres de Fog ou du téléphone.
+
 ## Caméra
 La caméra sert uniquement à scanner le QR code d'une clé. L'analyse est faite
 sur le téléphone (Google ML Kit, modèle intégré) ; les images ne sont ni
@@ -88,6 +94,12 @@ account, no ads and no usage analytics.
   keychain) and are never sent: they are exchanged face to face, by QR code or
   password.
 - Secret messages are encrypted before sending: Telegram only sees a picture.
+
+## Notifications
+When a Telegram message arrives, Fog can show a notification created by the
+phone itself (no notification server). It only shows the name of the chat,
+never the content of the message. They can be turned off in Fog's settings or
+the phone's.
 
 ## Camera
 The camera is only used to scan the QR code of a key. The analysis happens on

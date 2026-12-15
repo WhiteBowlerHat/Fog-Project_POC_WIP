@@ -1,12 +1,17 @@
 // Home screen: the logo and two buttons, Eole & Achlys (encryption and
 // decryption: the wind and the mist) and Hermes (the messenger: Telegram).
-// Settings and Help are in the top corner.
+// Settings and Help are in the top corner, "Buy me a coffee" at the bottom.
+import 'dart:async';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'app_state.dart';
 import 'decrypt_page.dart';
 import 'encrypt_page.dart';
+import '../telegram/notifier.dart';
 import '../telegram/secret_detector.dart';
 import '../telegram/telegram_page.dart';
 import '../telegram/telegram_service.dart';
@@ -16,6 +21,11 @@ import 'widgets.dart';
 
 const repoUrl = 'https://github.com/WhiteBowlerHat/Fog-Project_POC_WIP';
 const version = 'Version M_0.0.1'; // M = mobile (the PC version is C_x.y.z)
+const coffeeUrl = 'http://buymeacoffee.com/WhiteBowlerHat';
+
+/// Apple refuses links to outside payments (tips included) in iPhone apps:
+/// the "Buy me a coffee" link is only shown on Android.
+bool get showCoffee => Platform.isAndroid;
 
 class Home extends StatefulWidget {
   final AppState state;
@@ -30,24 +40,65 @@ class _HomeState extends State<Home> {
   // leaving Hermes (a counter shows on its button).
   final _telegram = TelegramService();
   late final _secrets = SecretDetector(_telegram);
-  bool _telegramStarted = false;
+  late final _notifier = MessageNotifier(widget.state, _telegram, _secrets);
+  StreamSubscription<int>? _tapSub;
+  bool _permissionAsked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _telegram.addListener(_onTelegram);
+    _startBackground();
+  }
+
+  /// Notifications, and Telegram itself if the user is signed in (so that
+  /// messages are notified without opening Hermes first).
+  Future<void> _startBackground() async {
+    final launchChat = await _notifier.init();
+    _tapSub = _notifier.taps.listen(_openChat);
+    if (await TelegramService.hadSession()) await _telegram.ensureStarted();
+    if (launchChat != null) _openChat(launchChat);
+  }
+
+  void _onTelegram() {
+    if (_telegram.state == TgState.ready && !_permissionAsked) {
+      _permissionAsked = true;
+      _notifier.askPermission();
+    }
+  }
 
   @override
   void dispose() {
+    _telegram.removeListener(_onTelegram);
+    _tapSub?.cancel();
+    _notifier.dispose();
     _secrets.dispose();
     _telegram.dispose();
     super.dispose();
   }
 
+  /// A tapped notification: Hermes, then the chat.
+  void _openChat(int chatId) {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    _openHermes(openChatId: chatId);
+  }
+
+  Future<void> _openCoffee() async {
+    try {
+      await launchUrl(Uri.parse(coffeeUrl), mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // no browser
+    }
+  }
+
   void _openCrypto() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CryptoScreen(state: widget.state)));
 
-  void _openHermes() {
-    if (!_telegramStarted) {
-      _telegramStarted = true; // TDLib only starts when Hermes is first opened
-      _telegram.init();
-    }
+  void _openHermes({int? openChatId}) {
+    _telegram.ensureStarted(); // TDLib starts with Hermes the first time
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => HermesScreen(state: widget.state, service: _telegram, secrets: _secrets),
+      builder: (_) => HermesScreen(
+          state: widget.state, service: _telegram, secrets: _secrets, notifier: _notifier, openChatId: openChatId),
     ));
   }
 
@@ -112,6 +163,31 @@ class _HomeState extends State<Home> {
                   ),
                 ),
               ),
+              if (showCoffee)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Column(children: [
+                    Text(t('coffee_question'), style: const TextStyle(fontSize: 13, color: FogColors.dim)),
+                    InkWell(
+                      key: const Key('coffee'),
+                      onTap: _openCoffee,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(Icons.local_cafe_outlined, size: 18, color: FogColors.accent),
+                          const SizedBox(width: 6),
+                          Text(t('coffee_link'),
+                              style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: FogColors.accent,
+                                  decoration: TextDecoration.underline,
+                                  decorationColor: FogColors.accent)),
+                        ]),
+                      ),
+                    ),
+                  ]),
+                ),
               const Padding(
                 padding: EdgeInsets.only(bottom: 6),
                 child: Text(version, style: TextStyle(fontSize: 11, color: Color(0x50FFFFFF))),
@@ -195,6 +271,24 @@ class _HomeState extends State<Home> {
                     selected: s.decryptWindowHours == h,
                     onTap: () => s.decryptWindowHours = h,
                   ),
+                const SizedBox(height: 16),
+                Row(children: [
+                  const Icon(Icons.notifications_none, size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(t('notifications'), style: const TextStyle(fontSize: 15))),
+                  Switch(
+                    key: const Key('notifications'),
+                    value: s.notifications,
+                    onChanged: (v) {
+                      s.notifications = v;
+                      if (v) _notifier.askPermission();
+                    },
+                  ),
+                ]),
+                Padding(
+                  padding: const EdgeInsets.only(left: 32, bottom: 6),
+                  child: Text(t('notifications_hint'), style: const TextStyle(fontSize: 12, color: FogColors.dim)),
+                ),
               ]),
             ),
           );
@@ -428,7 +522,10 @@ class HermesScreen extends StatelessWidget {
   final AppState state;
   final TelegramService service;
   final SecretDetector secrets;
-  const HermesScreen({super.key, required this.state, required this.service, required this.secrets});
+  final MessageNotifier? notifier;
+  final int? openChatId; // a tapped notification
+  const HermesScreen(
+      {super.key, required this.state, required this.service, required this.secrets, this.notifier, this.openChatId});
 
   static const _signedIn = {TgState.ready, TgState.waitCode, TgState.waitPassword, TgState.unsupported};
 
@@ -468,7 +565,8 @@ class HermesScreen extends StatelessWidget {
                   ),
               ],
             ),
-            body: SafeArea(top: false, child: TelegramPage(state: state, service: service, secrets: secrets)),
+            body: SafeArea(top: false, child: TelegramPage(
+                    state: state, service: service, secrets: secrets, notifier: notifier, openChatId: openChatId)),
           );
         },
       );
