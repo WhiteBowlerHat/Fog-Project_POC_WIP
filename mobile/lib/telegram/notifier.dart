@@ -11,7 +11,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../ui/app_state.dart';
-import '../ui/strings.dart';
 import 'secret_detector.dart';
 import 'telegram_service.dart';
 
@@ -30,13 +29,20 @@ class MessageNotifier {
   /// Chat ids of the notifications the user tapped.
   Stream<int> get taps => _taps.stream;
 
+  static const _channelId = 'hermes_messages';
+
   /// Prepares the notifications; returns the chat of the notification that
   /// launched the app, if any.
   Future<int?> init() async {
     if (!Platform.isAndroid && !Platform.isIOS) return null;
     try {
       await _plugin.initialize(
-        settings: notificationSettings,
+        settings: const InitializationSettings(
+          android: AndroidInitializationSettings('@drawable/ic_stat_fog'),
+          // asked later, once signed in to Telegram (not at the first launch)
+          iOS: DarwinInitializationSettings(
+              requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
+        ),
         onDidReceiveNotificationResponse: (r) {
           final id = int.tryParse(r.payload ?? '');
           if (id != null) _taps.add(id);
@@ -85,16 +91,39 @@ class MessageNotifier {
     }
     if (info.muted || info.channel) return;
     final n = _counts[m.chatId] = (_counts[m.chatId] ?? 0) + 1;
-    await showChatNotification(_plugin, state.t, m.chatId, info.title, n);
+    final t = state.t;
+    try {
+      await _plugin.show(
+        id: _notificationId(m.chatId),
+        title: info.title,
+        body: n == 1 ? t('notif_one') : t('notif_many', {'n': n}),
+        payload: '${m.chatId}',
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            _channelId,
+            t('notif_channel'),
+            channelDescription: t('notifications_hint'),
+            importance: Importance.high,
+            priority: Priority.high,
+            category: AndroidNotificationCategory.message,
+            visibility: NotificationVisibility.private,
+            number: n,
+          ),
+          iOS: const DarwinNotificationDetails(threadIdentifier: 'hermes'),
+        ),
+      );
+    } catch (e) {
+      debugPrint('notification: $e');
+    }
   }
+
+  static int _notificationId(int chatId) => chatId.hashCode & 0x7fffffff;
 
   /// The chat was opened: its notification goes away.
   Future<void> clear(int chatId) async {
-    _counts.remove(chatId);
-    if (!_ready) return;
+    if (_counts.remove(chatId) == null || !_ready) return;
     try {
-      // also those shown by the push handler while the app was closed
-      await _plugin.cancel(id: notificationIdFor(chatId));
+      await _plugin.cancel(id: _notificationId(chatId));
     } catch (_) {
       // already gone
     }
@@ -103,43 +132,5 @@ class MessageNotifier {
   void dispose() {
     _sub?.cancel();
     _taps.close();
-  }
-}
-
-const notificationSettings = InitializationSettings(
-  android: AndroidInitializationSettings('@drawable/ic_stat_fog'),
-  // asked later, once signed in to Telegram (not at the first launch)
-  iOS: DarwinInitializationSettings(
-      requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
-);
-
-int notificationIdFor(int chatId) => chatId.hashCode & 0x7fffffff;
-
-/// The notification of a chat: its name and how many messages are new, never
-/// their content. Also used by the push handler (push.dart).
-Future<void> showChatNotification(
-    FlutterLocalNotificationsPlugin plugin, Strings t, int chatId, String title, int n) async {
-  try {
-    await plugin.show(
-      id: notificationIdFor(chatId),
-      title: title,
-      body: n <= 1 ? t('notif_one') : t('notif_many', {'n': n}),
-      payload: '$chatId',
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          'hermes_messages',
-          t('notif_channel'),
-          channelDescription: t('notifications_hint'),
-          importance: Importance.high,
-          priority: Priority.high,
-          category: AndroidNotificationCategory.message,
-          visibility: NotificationVisibility.private,
-          number: n,
-        ),
-        iOS: const DarwinNotificationDetails(threadIdentifier: 'hermes'),
-      ),
-    );
-  } catch (e) {
-    debugPrint('notification: $e');
   }
 }

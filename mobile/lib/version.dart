@@ -6,7 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 /// "M_1.0.4": M = mobile (the PC version is C_x.y.z).
 String appVersion = 'M';
 
-/// To call at startup, in each isolate that uses [appVersion].
+/// To call at startup.
 Future<void> loadVersion() async {
   try {
     appVersion = 'M_${(await PackageInfo.fromPlatform()).version}';

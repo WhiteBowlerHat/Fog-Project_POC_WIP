@@ -12,7 +12,6 @@ import 'app_state.dart';
 import 'decrypt_page.dart';
 import 'encrypt_page.dart';
 import '../telegram/notifier.dart';
-import '../telegram/push.dart';
 import '../telegram/secret_detector.dart';
 import '../telegram/telegram_page.dart';
 import '../telegram/telegram_service.dart';
@@ -42,7 +41,6 @@ class _HomeState extends State<Home> {
   final _telegram = TelegramService();
   late final _secrets = SecretDetector(_telegram);
   late final _notifier = MessageNotifier(widget.state, _telegram, _secrets);
-  late final _push = PushSetup(_telegram);
   StreamSubscription<int>? _tapSub;
   bool _permissionAsked = false;
 
@@ -58,7 +56,6 @@ class _HomeState extends State<Home> {
   Future<void> _startBackground() async {
     final launchChat = await _notifier.init();
     _tapSub = _notifier.taps.listen(_openChat);
-    await _push.init(); // Android: notifications even when the app is closed
     if (await TelegramService.hadSession()) await _telegram.ensureStarted();
     if (launchChat != null) _openChat(launchChat);
   }
@@ -74,7 +71,6 @@ class _HomeState extends State<Home> {
   void dispose() {
     _telegram.removeListener(_onTelegram);
     _tapSub?.cancel();
-    _push.dispose();
     _notifier.dispose();
     _secrets.dispose();
     _telegram.dispose();

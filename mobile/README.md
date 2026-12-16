@@ -102,20 +102,6 @@ the official apps.
   push server), so they only come while the app runs, in the foreground or in
   the background, until the system stops it. Tapping one opens the chat.
   Switch in *Settings*; the permission is asked once signed in.
-- **Push (Android)**: when the app is closed, Telegram's servers send an
-  end-to-end encrypted push through Firebase Cloud Messaging, like for the
-  official apps (no server of our own). `lib/telegram/push.dart` registers the
-  phone (`registerDevice`, FCM token); the push handler (its own isolate)
-  hands the push to the app's TDLib if it runs, otherwise starts TDLib for a
-  few seconds (`processPushNotification`, notification API) and shows the
-  notifications. One TDLib per process: see `lib/telegram/td_shared.dart`.
-  Needs a Firebase project (app `org.fogproject.fog_mobile`): its
-  `google-services.json` in `android/app/` (ignored by git; secret
-  `GOOGLE_SERVICES_JSON` for the workflow), and a service account key with
-  the *Firebase Cloud Messaging API Admin* role pasted in my.telegram.org >
-  *Push credentials > FCM service account*. Without `google-services.json`,
-  the app builds without push. iOS: no Apple push for third-party apps on
-  my.telegram.org, so not available.
 - Chats with deleted accounts ("Deleted Account") are hidden by default; a
   switch above the list shows them, dimmed. They open read-only: the history
   and its secrets can be read (the key button stays available), but there is

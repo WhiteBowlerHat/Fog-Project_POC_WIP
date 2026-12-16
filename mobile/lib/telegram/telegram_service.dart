@@ -8,7 +8,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -18,7 +17,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tdlib/td_runtime.dart' as td;
 
 import '../engine/container.dart' show fogExtension;
-import 'td_shared.dart';
+import '../version.dart';
+import 'api_credentials.dart';
 
 enum TgState { notConfigured, starting, waitPhone, waitCode, waitPassword, unsupported, ready, loggingOut, error }
 
@@ -144,12 +144,17 @@ class TelegramService extends ChangeNotifier {
   /// those entered once (developer builds).
   Future<void> init() async {
     _started = true;
-    final api = await TdShared.apiCredentials();
-    if (api == null) {
+    if (hasEmbeddedApi) {
+      await _start(embeddedApiId, embeddedApiHash);
+      return;
+    }
+    final id = await _secure.read(key: 'tg_api_id');
+    final hash = await _secure.read(key: 'tg_api_hash');
+    if (id == null || hash == null) {
       _set(TgState.notConfigured);
       return;
     }
-    await _start(api.$1, api.$2);
+    await _start(int.parse(id), hash);
   }
 
   /// Saves the API identifiers (my.telegram.org) and starts TDLib.
@@ -159,21 +164,26 @@ class TelegramService extends ChangeNotifier {
     await _start(apiId, apiHash);
   }
 
+  Future<String> _databaseKey() async {
+    var k = await _secure.read(key: 'tg_db_key');
+    if (k == null) {
+      final r = Random.secure();
+      k = base64.encode(List<int>.generate(32, (_) => r.nextInt(256)));
+      await _secure.write(key: 'tg_db_key', value: k);
+    }
+    return k;
+  }
+
   Future<void> _start(int apiId, String apiHash) async {
     _set(TgState.starting);
     try {
-      // a push being shown while the app was closed: its TDLib first
-      await TdShared.waitForPushHandler();
-      final runtime = await TdShared.startRuntime();
-      _pushPort ??= TdShared.serveMain(processPush);
-      if (_client == null) {
-        _client = runtime.createClient();
-        await TdShared.rememberClient(_client!.id);
-      }
+      final runtime = await td.TdRuntime.start(logVerbosityLevel: 1);
+      _client ??= runtime.createClient();
       final client = _client!;
-      final parameters = await TdShared.parameters(apiId, apiHash);
+      final support = await getApplicationSupportDirectory();
+      final dbKey = await _databaseKey();
       await _authSub?.cancel();
-      _authSub = client.authorizationStates.listen((s) => _onAuth(s, parameters));
+      _authSub = client.authorizationStates.listen((s) => _onAuth(s, apiId, apiHash, support.path, dbKey));
       client.on<td.UpdateNewMessage>().listen((u) => _newMessages.add(_message(u.message)));
       client.on<td.UpdateMessageSendSucceeded>().listen((u) => _replaced.add((u.oldMessageId, _message(u.message))));
       client.on<td.UpdateDeleteMessages>().listen((u) {
@@ -184,11 +194,26 @@ class TelegramService extends ChangeNotifier {
     }
   }
 
-  Future<void> _onAuth(td.AuthorizationState s, td.SetTdlibParameters parameters) async {
+  Future<void> _onAuth(td.AuthorizationState s, int apiId, String apiHash, String dir, String dbKey) async {
     try {
       switch (s) {
         case td.AuthorizationStateWaitTdlibParameters():
-          await _client!.invoke(parameters);
+          await _client!.invoke(td.SetTdlibParameters(
+            useTestDc: false,
+            databaseDirectory: '$dir/tdlib',
+            filesDirectory: '$dir/tdlib_files',
+            databaseEncryptionKey: dbKey,
+            useFileDatabase: true,
+            useChatInfoDatabase: true,
+            useMessageDatabase: true,
+            useSecretChats: false,
+            apiId: apiId,
+            apiHash: apiHash,
+            systemLanguageCode: PlatformDispatcher.instance.locale.languageCode,
+            deviceModel: 'Fog (${Platform.operatingSystem})',
+            systemVersion: Platform.operatingSystemVersion,
+            applicationVersion: appVersion,
+          ));
         case td.AuthorizationStateWaitPhoneNumber():
           _set(TgState.waitPhone);
         case td.AuthorizationStateWaitCode(:final codeInfo):
@@ -204,9 +229,7 @@ class TelegramService extends ChangeNotifier {
           _set(TgState.loggingOut);
         case td.AuthorizationStateClosed():
           // after a log-out: a new client to be able to sign in again
-          final old = _client;
           _client = null;
-          if (old != null) await TdShared.forgetClient(old.id);
           await _rememberSession(false);
           await init();
         default: // email, registration, QR on another device, premium: not handled here
@@ -235,27 +258,6 @@ class TelegramService extends ChangeNotifier {
       return await client.invoke<T>(f);
     } on td.TdException catch (e) {
       throw TgError(e.error.message);
-    }
-  }
-
-  ReceivePort? _pushPort;
-
-  // --- push notifications (Android, Firebase) ----------------------------------
-  /// Tells Telegram where to send push notifications (encrypted end to end:
-  /// only TDLib can read them).
-  Future<void> registerPush(String fcmToken) => _call<td.PushReceiverId>(td.RegisterDevice(
-        deviceToken: td.DeviceTokenFirebaseCloudMessaging(token: fcmToken, encrypt: true),
-        otherUserIds: const [],
-      ));
-
-  /// A push received while the app runs: TDLib wakes up and fetches what is
-  /// new (the messages then arrive as usual, and are notified).
-  Future<void> processPush(String payload) async {
-    try {
-      await td.TdRuntime.instance?.ensureReceiving(); // frozen in the background
-      await _call<td.Ok>(td.ProcessPushNotification(payload: payload));
-    } catch (_) {
-      // not for us, or nothing to do: the connection brings the news anyway
     }
   }
 
@@ -485,7 +487,6 @@ class TelegramService extends ChangeNotifier {
   @override
   void dispose() {
     _authSub?.cancel();
-    _pushPort?.close();
     _newMessages.close();
     _replaced.close();
     _deleted.close();

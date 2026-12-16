@@ -13,5 +13,5 @@ key.properties
 **/*.keystore
 **/*.jks
 
-# Firebase configuration (push notifications): from the GOOGLE_SERVICES_JSON secret
+# Firebase configuration: never to be published
 /app/google-services.json
