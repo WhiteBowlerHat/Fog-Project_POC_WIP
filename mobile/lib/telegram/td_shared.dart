@@ -18,11 +18,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tdlib/td_runtime.dart' as td;
 
+import '../version.dart';
 import 'api_credentials.dart';
 
 class TdShared {
   static const _secure = FlutterSecureStorage();
-  static const appVersion = 'M_0.0.1';
 
   static const mainPortName = 'fog.tdlib.main';
   static const pushPortName = 'fog.tdlib.push';
@@ -49,6 +49,7 @@ class TdShared {
   }
 
   static Future<td.SetTdlibParameters> parameters(int apiId, String apiHash) async {
+    if (appVersion == 'M') await loadVersion(); // push handler: an isolate of its own
     final dir = (await getApplicationSupportDirectory()).path;
     return td.SetTdlibParameters(
       useTestDc: false,

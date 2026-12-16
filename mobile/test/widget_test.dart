@@ -2,10 +2,12 @@
 // fields before running, and changes language.
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fog_mobile/main.dart';
 import 'package:fog_mobile/ui/app_state.dart';
+import 'package:fog_mobile/version.dart';
 
 void main() {
   testWidgets('Encrypt / Decrypt panels, checks and language', (tester) async {
@@ -14,6 +16,9 @@ void main() {
     tester.view.devicePixelRatio = 2.625;
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({'language': 'fr'});
+    PackageInfo.setMockInitialValues(
+        appName: 'Fog', packageName: 'fog', version: '9.8.7', buildNumber: '1', buildSignature: '');
+    await loadVersion();
     final state = await AppState.load();
     await tester.pumpWidget(FogApp(state: state));
     await tester.pumpAndSettle();
@@ -21,6 +26,7 @@ void main() {
     // home screen: two buttons
     expect(find.text('Eole & Achlys'), findsOneWidget);
     expect(find.text('Hermes'), findsOneWidget);
+    expect(find.text('Version M_9.8.7'), findsOneWidget); // the installed version
     await tester.tap(find.byKey(const Key('menu_crypto')));
     await tester.pumpAndSettle();
 

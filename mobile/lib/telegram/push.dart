@@ -19,6 +19,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tdlib/td_runtime.dart' as td;
 
 import '../ui/app_state.dart';
@@ -29,7 +30,9 @@ import 'telegram_service.dart';
 /// Main isolate: Firebase, and registering this phone with Telegram.
 class PushSetup {
   final TelegramService tg;
+  static const _renewedKey = 'push_token_renewed';
   bool _registered = false;
+  bool _renewing = false;
   StreamSubscription<String>? _tokenSub;
   StreamSubscription<RemoteMessage>? _messageSub;
 
@@ -49,7 +52,9 @@ class PushSetup {
     // Telegram sends to a classic FCM registration token: the newer
     // installation-id API (register / onRegistered) is not what it expects
     // ignore: deprecated_member_use
-    _tokenSub = FirebaseMessaging.instance.onTokenRefresh.listen(_register);
+    _tokenSub = FirebaseMessaging.instance.onTokenRefresh.listen((token) {
+      if (!_renewing) _register(token); // otherwise registered by _onTelegram
+    });
     tg.addListener(_onTelegram);
     _onTelegram();
   }
@@ -62,25 +67,43 @@ class PushSetup {
     if (_registered) return;
     _registered = true;
     try {
+      // Once: a new token. Google may no longer know the one kept on the phone
+      // (404 on every push), while TDLib, which already registered it, would
+      // never send it to Telegram again.
+      final prefs = await SharedPreferences.getInstance();
+      final renew = !(prefs.getBool(_renewedKey) ?? false);
+      if (renew) {
+        _renewing = true;
+        // ignore: deprecated_member_use
+        await FirebaseMessaging.instance.deleteToken();
+        debugPrint('push token: old one deleted');
+      }
       // ignore: deprecated_member_use
       final token = await FirebaseMessaging.instance.getToken();
       debugPrint('push token: ${token == null ? 'none' : 'received'}'); // never the token itself
-      if (token != null) await _register(token);
+      if (token != null && await _register(token) && renew) await prefs.setBool(_renewedKey, true);
     } catch (e) {
       debugPrint('push token: $e');
+    } finally {
+      _renewing = false;
     }
   }
 
-  Future<void> _register(String token) async {
-    if (tg.state != TgState.ready) return;
+  /// True once Telegram has accepted the token.
+  Future<bool> _register(String token) async {
+    if (tg.state != TgState.ready) return false;
+    final time = Stopwatch()..start();
     try {
       await tg.registerPush(token).timeout(const Duration(seconds: 30));
-      debugPrint('push registration: accepted by Telegram');
+      // a few ms: TDLib had already registered this token, the server was not asked
+      debugPrint('push registration: accepted by Telegram (${time.elapsedMilliseconds} ms)');
+      return true;
     } on TimeoutException {
       debugPrint('push registration: no answer from Telegram after 30 s');
     } on TgError catch (e) {
       debugPrint('push registration: $e');
     }
+    return false;
   }
 
   void dispose() {

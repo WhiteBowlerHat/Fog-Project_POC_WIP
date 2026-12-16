@@ -101,7 +101,6 @@ class TgError implements Exception {
 
 class TelegramService extends ChangeNotifier {
   static const _secure = FlutterSecureStorage();
-  static const appVersion = TdShared.appVersion;
 
   TgState state = TgState.notConfigured;
   String? error;

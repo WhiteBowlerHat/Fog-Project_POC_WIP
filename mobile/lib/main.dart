@@ -10,6 +10,7 @@ import 'ui/app_state.dart';
 import 'ui/home.dart';
 import 'ui/output.dart';
 import 'ui/theme.dart';
+import 'version.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,6 +20,7 @@ Future<void> main() async {
     systemNavigationBarColor: FogColors.background,
     systemNavigationBarIconBrightness: Brightness.light,
   ));
+  await loadVersion();
   final state = await AppState.load();
   cleanTemporaryShares(); // results shared during a previous session
   runApp(FogApp(state: state));

@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fog_mobile/main.dart';
+import 'package:fog_mobile/version.dart';
 import 'package:fog_mobile/telegram/conversation_page.dart';
 import 'package:fog_mobile/telegram/fog_store.dart';
 import 'package:fog_mobile/telegram/key_page.dart';
@@ -88,6 +89,7 @@ class _FakeSecrets extends SecretDetector {
 
 void main() {
   setUpAll(_loadFonts);
+  setUpAll(() => appVersion = 'M_0.0.1'); // fixed: the images do not change with each version
 
   /// Lets real asynchronous work (isolates: fingerprints) finish.
   Future<void> settle(WidgetTester tester) async {

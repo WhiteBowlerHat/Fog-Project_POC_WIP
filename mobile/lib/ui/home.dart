@@ -16,12 +16,12 @@ import '../telegram/push.dart';
 import '../telegram/secret_detector.dart';
 import '../telegram/telegram_page.dart';
 import '../telegram/telegram_service.dart';
+import '../version.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
 const repoUrl = 'https://github.com/WhiteBowlerHat/Fog-Project_POC_WIP';
-const version = 'Version M_0.0.1'; // M = mobile (the PC version is C_x.y.z)
 const coffeeUrl = 'http://buymeacoffee.com/WhiteBowlerHat';
 
 /// Apple refuses links to outside payments (tips included) in iPhone apps:
@@ -192,9 +192,9 @@ class _HomeState extends State<Home> {
                     ),
                   ]),
                 ),
-              const Padding(
-                padding: EdgeInsets.only(bottom: 6),
-                child: Text(version, style: TextStyle(fontSize: 11, color: Color(0x50FFFFFF))),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text('Version $appVersion', style: const TextStyle(fontSize: 11, color: Color(0x50FFFFFF))),
               ),
             ]),
           ),
@@ -337,7 +337,7 @@ class _HomeState extends State<Home> {
                 child: const SelectableText(repoUrl, style: TextStyle(decoration: TextDecoration.underline)),
               ),
               const SizedBox(height: 10),
-              const Text(version, style: TextStyle(fontSize: 12, color: FogColors.dim)),
+              Text('Version $appVersion', style: const TextStyle(fontSize: 12, color: FogColors.dim)),
             ],
           ),
         ),

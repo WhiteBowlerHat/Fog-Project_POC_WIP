@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fog_mobile/engine/fog_engine.dart';
 import 'package:fog_mobile/main.dart';
+import 'package:fog_mobile/version.dart';
 import 'package:fog_mobile/telegram/key_page.dart';
 import 'package:fog_mobile/telegram/telegram_service.dart';
 import 'package:fog_mobile/ui/app_state.dart';
@@ -63,6 +64,7 @@ void main() {
   });
 
   testWidgets('screens: home, Eole & Achlys, settings, Hermes', (tester) async {
+    await loadVersion();
     final state = await frenchState();
     await tester.pumpWidget(FogApp(state: state));
     await tester.pumpAndSettle();
