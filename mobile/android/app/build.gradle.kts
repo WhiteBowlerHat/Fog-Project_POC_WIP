@@ -78,6 +78,13 @@ flutter {
     source = "../.."
 }
 
+// Push notifications: Firebase configuration of the app (never committed;
+// written by the "Android release" workflow from the GOOGLE_SERVICES_JSON
+// secret). Without it the app builds, with notifications only while it runs.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

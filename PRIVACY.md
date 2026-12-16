@@ -35,6 +35,11 @@ Quand un message Telegram arrive, Fog peut afficher une notification créée
 par le téléphone lui-même (aucun serveur de notifications). Elle indique
 seulement le nom de la conversation, jamais le contenu du message. Elles se
 désactivent dans les paramètres de Fog ou du téléphone.
+Sur Android, pour être averti même quand l'application est fermée, Telegram
+envoie une notification « push » via Firebase Cloud Messaging (Google), comme
+pour l'application Telegram officielle. Ce push est chiffré de bout en bout :
+seul Fog, sur votre téléphone, peut le lire. Pour l'acheminer, Firebase
+utilise un identifiant technique de l'installation de l'application.
 
 ## Caméra
 La caméra sert uniquement à scanner le QR code d'une clé. L'analyse est faite
@@ -100,6 +105,11 @@ When a Telegram message arrives, Fog can show a notification created by the
 phone itself (no notification server). It only shows the name of the chat,
 never the content of the message. They can be turned off in Fog's settings or
 the phone's.
+On Android, to be notified even when the app is closed, Telegram sends a
+"push" notification through Firebase Cloud Messaging (Google), as for the
+official Telegram app. This push is end-to-end encrypted: only Fog, on your
+phone, can read it. To deliver it, Firebase uses a technical identifier of the
+app installation.
 
 ## Camera
 The camera is only used to scan the QR code of a key. The analysis happens on

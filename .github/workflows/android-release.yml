@@ -10,6 +10,9 @@
 #                             invited in the Play Console (not needed with
 #                             "send: no")
 #   TG_API_ID, TG_API_HASH    Telegram identifiers (already there)
+#   GOOGLE_SERVICES_JSON      optional: google-services.json of the Firebase
+#                             project (push notifications when the app is
+#                             closed); without it, built without them
 #
 # Google Play re-signs the app with its own key (Play App Signing): the
 # upload key only proves that the bundle comes from us.
@@ -84,6 +87,18 @@ jobs:
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
         run: |
           printf '{"TG_API_ID": %s, "TG_API_HASH": "%s"}\n' "$TG_API_ID" "$TG_API_HASH" > telegram_api.json
+
+      - name: Firebase configuration (push notifications)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            grep -q '"org.fogproject.fog_mobile"' android/app/google-services.json \
+              || { echo "::error::GOOGLE_SERVICES_JSON is not for org.fogproject.fog_mobile"; exit 1; }
+          else
+            echo "::warning::No GOOGLE_SERVICES_JSON secret: built without push notifications"
+          fi
 
       # Read by android/app/build.gradle.kts; both files are removed at the end
       - name: Upload key
@@ -162,4 +177,4 @@ jobs:
 
       - name: Remove the key
         if: always()
-        run: rm -f "$RUNNER_TEMP/upload-keystore.jks" android/key.properties
+        run: rm -f "$RUNNER_TEMP/upload-keystore.jks" android/key.properties android/app/google-services.json
