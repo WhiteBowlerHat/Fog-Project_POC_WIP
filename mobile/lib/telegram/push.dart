@@ -64,6 +64,7 @@ class PushSetup {
     try {
       // ignore: deprecated_member_use
       final token = await FirebaseMessaging.instance.getToken();
+      debugPrint('push token: ${token == null ? 'none' : 'received'}'); // never the token itself
       if (token != null) await _register(token);
     } catch (e) {
       debugPrint('push token: $e');
@@ -73,7 +74,10 @@ class PushSetup {
   Future<void> _register(String token) async {
     if (tg.state != TgState.ready) return;
     try {
-      await tg.registerPush(token);
+      await tg.registerPush(token).timeout(const Duration(seconds: 30));
+      debugPrint('push registration: accepted by Telegram');
+    } on TimeoutException {
+      debugPrint('push registration: no answer from Telegram after 30 s');
     } on TgError catch (e) {
       debugPrint('push registration: $e');
     }
@@ -101,8 +105,12 @@ String pushPayload(RemoteMessage m) => jsonEncode({
 @pragma('vm:entry-point')
 Future<void> fogPushBackground(RemoteMessage message) async {
   WidgetsFlutterBinding.ensureInitialized();
+  debugPrint('push: received in the background');
   final payload = pushPayload(message);
-  if (await TdShared.handToMain(payload)) return;
+  if (await TdShared.handToMain(payload)) {
+    debugPrint('push: handed to the running app');
+    return;
+  }
 
   final state = await AppState.load();
   if (!state.notifications || !await TelegramService.hadSession()) return;
@@ -158,6 +166,7 @@ Future<void> fogPushBackground(RemoteMessage message) async {
         await Future<void>.delayed(const Duration(milliseconds: 250));
         if (counts.isNotEmpty && wait.inSeconds > 2) break;
       }
+      debugPrint('push: ${counts.length} chat(s) to notify');
       if (counts.isEmpty) return;
 
       final plugin = FlutterLocalNotificationsPlugin();
