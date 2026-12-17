@@ -136,10 +136,21 @@ own: Fog is a mail app like any other.
   the senders are not checked. A secret that opens with the key of the chat
   always comes from someone who has the key.
 - **Providers**: Gmail, Orange, Free, La Poste, SFR, iCloud, Yahoo and GMX are
-  known; the servers of another one can be typed. Gmail, iCloud and Yahoo need
-  an *app password* (the form explains it and opens the page). Outlook /
+  known; the servers of another one can be typed. iCloud and Yahoo need an
+  *app password* (the form explains it and opens the page). Outlook /
   Hotmail, Proton and Tuta do not let other apps in with a password: not
   handled.
+- **Gmail** (and the Gmail of companies): *Sign in with Google*, on Google's own
+  screen; Fog never sees a password (OAuth access tokens, XOAUTH2). Android
+  only for now: on iOS, Gmail still needs an app password. Logging out takes
+  back the access given to Fog. Needed once in
+  [Google Cloud](https://console.cloud.google.com/auth): a project with the
+  scope `https://mail.google.com/` and an OAuth client of type *Android*
+  (package `org.fogproject.fog_mobile`) for **each** signing key: the SHA-1 of
+  the Play app signing key, and of the upload key for an APK installed by hand.
+  No identifier goes in the app. While the project is in test mode, only the
+  listed test users can sign in (100 at most), again every 7 days; opening it to
+  everyone requires Google's verification (restricted scope).
 - Always encrypted connections (TLS, certificate checked). The password is in
   the phone's secure storage and only goes to the provider. Logging out erases
   it, with the attachments kept in the temporary folder.
@@ -176,6 +187,7 @@ mobile/
 │   ├── engine_test.dart    # the Dart engine against the Python engine
 │   ├── widget_test.dart    # the interface
 │   ├── hermes_test.dart    # Telegram | Mail, a conversation by email
+│   ├── google_auth_test.dart
 │   ├── mail_*_test.dart    # rules of the emails, two accounts writing to each other
 │   ├── screenshots_test.dart
 │   └── fixtures/           # reference values and images made by the Python engine

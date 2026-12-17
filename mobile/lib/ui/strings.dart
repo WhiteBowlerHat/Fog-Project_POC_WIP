@@ -22,6 +22,15 @@ const _en = {
   'mail_name': 'Your name (optional)',
   'mail_name_hint': 'Shown to the people you write to',
   'mail_sign_in': 'Connect',
+  'mail_google': 'Sign in with Google',
+  'mail_or_other': 'or with another address',
+  'mail_use_google': 'For a Gmail address, sign in with Google: no password to type in Fog.',
+  'mail_google_reconnect': 'Sign in with Google again',
+  'mail_google_again': 'Google asks you to sign in again to keep reading your emails.',
+  'mail_google_refused': 'Google does not give Fog access to this mailbox. Sign in again and accept the access to Gmail.',
+  'mail_google_cancelled': 'Sign-in with Google cancelled.',
+  'mail_google_other': 'Choose the account {address}. To use another one, log out first.',
+  'mail_google_error': 'Google sign-in did not work: {error}',
   'mail_open_passwords': 'Create an app password',
   'mail_help_gmail': 'Gmail does not accept your usual password here. Create an "app password" (16 letters) for Fog: '
       'your Google account must have 2-Step Verification turned on.',
@@ -47,7 +56,7 @@ const _en = {
   'mail_too_big': 'Too big for an email: {max} MB at most per file.',
   'mail_file_missing': 'This file is no longer in the mailbox.',
   'mail_logout': 'Disconnect the mailbox',
-  'mail_logout_question': 'Disconnect this mailbox from Fog? The password is erased from this phone. The emails stay in '
+  'mail_logout_question': 'Disconnect this mailbox from Fog? Your sign-in is erased from this phone. The emails stay in '
       'your mailbox, and the keys of the chats are kept.',
   'mail_new_chat': 'New conversation',
   'mail_their_address': 'Email address of your contact',
@@ -384,6 +393,15 @@ const _fr = {
   'mail_name': 'Ton nom (facultatif)',
   'mail_name_hint': 'Visible par les personnes à qui tu écris',
   'mail_sign_in': 'Connecter',
+  'mail_google': 'Se connecter avec Google',
+  'mail_or_other': 'ou avec une autre adresse',
+  'mail_use_google': "Pour une adresse Gmail, connecte-toi avec Google : aucun mot de passe à saisir dans Fog.",
+  'mail_google_reconnect': 'Se reconnecter avec Google',
+  'mail_google_again': 'Google te demande de te reconnecter pour continuer à lire tes emails.',
+  'mail_google_refused': "Google ne donne pas à Fog l'accès à cette boîte mail. Reconnecte-toi en acceptant l'accès à Gmail.",
+  'mail_google_cancelled': 'Connexion avec Google annulée.',
+  'mail_google_other': "Choisis le compte {address}. Pour en utiliser un autre, déconnecte-toi d'abord.",
+  'mail_google_error': "La connexion avec Google n'a pas marché : {error}",
   'mail_open_passwords': "Créer un mot de passe d'application",
   'mail_help_gmail': "Gmail n'accepte pas ici ton mot de passe habituel. Crée un « mot de passe d'application » "
       "(16 lettres) pour Fog : la validation en deux étapes doit être activée sur ton compte Google.",
@@ -409,7 +427,7 @@ const _fr = {
   'mail_too_big': 'Trop gros pour un email : {max} Mo au plus par fichier.',
   'mail_file_missing': "Ce fichier n'est plus dans la boîte mail.",
   'mail_logout': 'Déconnecter la boîte mail',
-  'mail_logout_question': "Déconnecter cette boîte mail de Fog ? Le mot de passe est effacé de ce téléphone. Les emails "
+  'mail_logout_question': "Déconnecter cette boîte mail de Fog ? Ta connexion est effacée de ce téléphone. Les emails "
       "restent dans ta boîte, et les clés des conversations sont conservées.",
   'mail_new_chat': 'Nouvelle conversation',
   'mail_their_address': 'Adresse email de ton contact',

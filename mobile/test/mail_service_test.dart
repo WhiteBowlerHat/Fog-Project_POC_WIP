@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
+import 'package:fog_mobile/mail/google_auth.dart';
 import 'package:fog_mobile/mail/mail_format.dart';
 import 'package:fog_mobile/mail/mail_service.dart';
 import 'package:fog_mobile/messaging/chat_service.dart';
@@ -26,6 +27,25 @@ MailAccount get _bob => MailAccount(address: 'bob@test.local', name: 'Bob', pass
 final _aliceChat = mailChatId('alice@test.local'), _bobChat = mailChatId('bob@test.local');
 
 late Directory _tmp;
+
+/// Google, as seen by Fog: gives tokens that the mail server accepts or not.
+class _Google extends GoogleAuth {
+  String? next = 'token 1'; // null: wants the user to sign in again
+  String chosen = 'alice@test.local';
+  final dropped = <String>[], forgotten = <String>[];
+  @override
+  Future<String?> choose([String? address]) async => chosen;
+  @override
+  Future<String?> token(String address) async => next;
+  @override
+  Future<void> drop(String token) async {
+    dropped.add(token);
+    if (next == token) next = 'token ${dropped.length + 1}';
+  }
+
+  @override
+  Future<void> forget(String address) async => forgotten.add(address);
+}
 
 Future<MailService> _open(MailAccount a, String cache) async {
   final s = MailService(
@@ -61,6 +81,60 @@ void main() {
     addTearDown(() => _server.stop());
   });
   tearDown(() => _tmp.delete(recursive: true));
+
+  test('signed in with Google: tokens renewed, access lost and given again', () async {
+    final google = _Google();
+    final s = MailService(
+        plainForTests: true,
+        cacheDir: Directory('${_tmp.path}/g'),
+        sentDelay: const Duration(milliseconds: 50),
+        google: google,
+        gmailForTests: _servers);
+    addTearDown(s.dispose);
+    // no access given to the mailbox: refused, and Google will ask again
+    await expectLater(s.signInWithGoogle(), throwsA(isA<ServiceError>().having((e) => e.key, 'key', 'mail_google_refused')));
+    expect(google.dropped, ['token 1', 'token 2']);
+    expect(google.forgotten, ['alice@test.local']);
+    expect(s.account, isNull);
+
+    _server.tokens['token 3'] = 'alice@test.local';
+    expect(await s.signInWithGoogle(name: 'Alice'), isTrue);
+    expect(s.googleLost, isFalse);
+    final saved = MailAccount.decode(await const FlutterSecureStorage().read(key: 'mail_account'))!;
+    expect((saved.address, saved.google, saved.password), ('alice@test.local', true, ''));
+    expect(MailAccount.decode(_bob.encode())!.google, isFalse); // the accounts already saved
+    await s.chats();
+    await s.addContact(_bob.address, '');
+    await s.sendText(_bobChat, 'one');
+
+    // the token has expired: a new one, unseen by the user
+    _server.tokens
+      ..clear()
+      ..['token 4'] = 'alice@test.local';
+    _server.cut();
+    await s.sendText(_bobChat, 'two');
+    await s.refresh();
+    expect(google.dropped.last, 'token 3');
+    expect(_server.accounts['bob@test.local']!.boxes['INBOX']!.mails, hasLength(2));
+
+    // Google wants the user back
+    google.next = null;
+    _server.cut();
+    await expectLater(s.chats(), throwsA(isA<ServiceError>().having((e) => e.key, 'key', 'mail_google_again')));
+    expect(s.googleLost, isTrue);
+    google.chosen = 'bob@test.local';
+    await expectLater(s.reconnectGoogle(), throwsA(isA<ServiceError>().having((e) => e.key, 'key', 'mail_google_other')));
+    google
+      ..chosen = 'alice@test.local'
+      ..next = 'token 4';
+    expect(await s.reconnectGoogle(), isTrue);
+    expect(s.googleLost, isFalse);
+    expect((await s.history(_bobChat)).map((m) => m.text), ['two', 'one']);
+
+    await s.signOut();
+    expect(google.forgotten, hasLength(2));
+    expect(await const FlutterSecureStorage().read(key: 'mail_account'), isNull);
+  });
 
   test('a conversation in clear, both ways', () async {
     final a = await _open(_alice, 'a'), b = await _open(_bob, 'b');

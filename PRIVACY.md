@@ -34,6 +34,16 @@ Hermes fonctionne avec votre compte Telegram, votre boîte mail, ou les deux.
   La politique de confidentialité de votre fournisseur s'applique.
 - Votre adresse et votre mot de passe sont conservés dans le stockage sécurisé
   du téléphone et ne sont envoyés qu'à votre fournisseur.
+- Avec **Gmail** sur Android, vous vous connectez sur l'écran de Google : Fog ne
+  voit pas votre mot de passe. Google lui remet un accès temporaire à votre
+  boîte mail et votre adresse. Cet accès sert uniquement à afficher et à envoyer
+  vos messages dans Hermes. Se déconnecter le retire ; vous pouvez aussi le
+  faire sur <https://myaccount.google.com/connections>.
+- L'utilisation par Fog des informations reçues des API Google respecte la
+  [politique de Google sur les données utilisateur](https://developers.google.com/terms/api-services-user-data-policy),
+  y compris ses exigences d'utilisation limitée (*Limited Use*) : ces données ne
+  sont ni vendues, ni transmises au développeur ou à des tiers, ni utilisées
+  pour la publicité ou l'entraînement d'une IA.
 - Pour trouver les messages de Fog, l'application lit les en-têtes
   (expéditeur, destinataire, date, identifiants) des 500 derniers emails reçus
   et envoyés. Elle ne lit le contenu que des emails envoyés avec Fog et de
@@ -70,7 +80,7 @@ enregistre ceux que vous lui demandez d'enregistrer.
   conversations sont conservées).
 - Désinstaller l'application supprime ses données sur le téléphone (sur
   iPhone, le trousseau peut conserver les clés après la désinstallation).
-- Déconnexion de la boîte mail : même bouton. L'adresse, le mot de passe et les
+- Déconnexion de la boîte mail : même bouton. L'adresse, le mot de passe (ou l'accès Google) et les
   pièces jointes gardées sur le téléphone sont effacés ; les emails restent
   dans votre boîte.
 - Les données détenues par Telegram se gèrent depuis Telegram, les emails
@@ -123,6 +133,16 @@ Hermes works with your Telegram account, your mailbox, or both.
   policy applies.
 - Your address and password are kept in the phone's secure storage and are only
   sent to your provider.
+- With **Gmail** on Android, you sign in on Google's own screen: Fog does not see
+  your password. Google gives it a temporary access to your mailbox and your
+  address. This access is only used to show and send your messages in Hermes.
+  Logging out takes it back; you can also do so on
+  <https://myaccount.google.com/connections>.
+- Fog's use of information received from Google APIs adheres to the
+  [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy),
+  including the Limited Use requirements: this data is not sold, not passed on
+  to the developer or third parties, and not used for advertising or to train
+  AI.
 - To find the messages of Fog, the app reads the headers (sender, recipient,
   date, identifiers) of the last 500 emails received and sent. It only reads
   the contents of the emails sent with Fog and of the replies to them.
@@ -157,7 +177,7 @@ it to save.
 - Log out of Telegram: *Log out* button in Hermes (chat keys are kept).
 - Uninstalling the app deletes its data on the phone (on iPhone, the keychain
   may keep the keys after uninstalling).
-- Disconnect the mailbox: same button. The address, the password and the
+- Disconnect the mailbox: same button. The address, the password (or Google access) and the
   attachments kept on the phone are erased; the emails stay in your mailbox.
 - Data held by Telegram is managed from Telegram, emails from your mailbox.
 

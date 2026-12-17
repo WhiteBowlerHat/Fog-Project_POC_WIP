@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fog_mobile/engine/fog_engine.dart';
+import 'package:fog_mobile/mail/google_auth.dart';
 import 'package:fog_mobile/mail/mail_format.dart';
 import 'package:fog_mobile/mail/mail_service.dart';
 import 'package:fog_mobile/messaging/chat_service.dart';
@@ -29,15 +30,38 @@ class _NoTelegram extends TelegramService {
   Future<void> ensureStarted() async => started++;
 }
 
+/// Google without Google: the account the user would choose.
+class FakeGoogle extends GoogleAuth {
+  String? account;
+  String? asked;
+  ServiceError? fail;
+  @override
+  Future<String?> choose([String? address]) async {
+    asked = address;
+    if (fail != null) throw fail!;
+    return address ?? account;
+  }
+
+  @override
+  Future<void> forget(String address) async {}
+}
+
 /// A mailbox without network.
 class FakeMailbox extends MailService {
   final List<ChatMessage> messages;
   final _new = StreamController<ChatMessage>.broadcast(sync: true);
   MailAccount? tried;
   ServiceError? refuse;
-  FakeMailbox(this.messages, {MailState start = MailState.signedOut}) {
+  bool lost = false;
+  FakeMailbox(this.messages, {MailState start = MailState.signedOut, FakeGoogle? google})
+      : super(google: google ?? FakeGoogle()) {
     state = start;
   }
+
+  @override
+  bool get googleLost => lost;
+  @override
+  Future<void> refresh({bool insist = false}) async => lost = false;
 
   static final alice = mailChatId('alice@example.com');
 
@@ -92,7 +116,8 @@ void main() {
 
   testWidgets('choosing Mail, and signing in', (tester) async {
     final telegram = _NoTelegram();
-    final mail = FakeMailbox(const []);
+    final google = FakeGoogle();
+    final mail = FakeMailbox(const [], google: google);
     final state = await screen(
         tester,
         (s) => HermesScreen(
@@ -125,22 +150,61 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('imap.example.org'), findsOneWidget);
     expect(find.text('smtp.example.org'), findsOneWidget);
-    // Gmail: an app password, with or without its spaces
-    await tester.enterText(field('mail_address'), ' Me@Gmail.com ');
+    // Yahoo: an app password, with or without its spaces
+    await tester.enterText(field('mail_address'), ' Me@Yahoo.com ');
     await tester.pumpAndSettle();
     expect(find.text('App password'), findsOneWidget);
     await tester.enterText(field('mail_password'), 'abcd efgh ijkl mnop');
     mail.refuse = const ServiceError('x', key: 'mail_bad_login');
     await signIn();
     expect(find.text('The provider refused the address or the password.'), findsOneWidget);
-    expect(mail.tried!.address, 'me@gmail.com');
+    expect(mail.tried!.address, 'me@yahoo.com');
+    expect(mail.tried!.google, isFalse);
     expect(mail.tried!.password, 'abcdefghijklmnop');
-    expect(mail.tried!.servers.imapHost, 'imap.gmail.com');
+    expect(mail.tried!.servers.imapHost, 'imap.mail.yahoo.com');
     mail.refuse = null;
-    await signIn();
+    // Gmail: no password, only Google's button, for the address typed
+    Future<void> tapGoogle(String k) async {
+      await tester.ensureVisible(find.byKey(Key(k)));
+      await tester.tap(find.byKey(Key(k)));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.enterText(field('mail_address'), 'me@gmail.com');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('mail_password')), findsNothing);
+    expect(find.byKey(const Key('mail_sign_in')), findsNothing);
+    google.fail = const ServiceError('x', key: 'mail_google_error', args: {'error': '10: '});
+    await tapGoogle('mail_google');
+    expect(google.asked, 'me@gmail.com');
+    expect(find.textContaining('did not work: 10:'), findsOneWidget);
+    // without an address: the user gives up, then chooses an account
+    google.fail = null;
+    await tester.enterText(field('mail_address'), '');
+    await tester.enterText(field('mail_name'), 'Me');
+    await tester.pumpAndSettle();
+    await tapGoogle('mail_google');
+    expect(google.asked, isNull);
+    expect(find.text('Sign-in with Google cancelled.'), findsOneWidget);
+    google.account = 'me@company.example';
+    await tapGoogle('mail_google');
+    expect(mail.tried!.address, 'me@company.example');
+    expect(mail.tried!.name, 'Me');
+    expect(mail.tried!.google, isTrue);
+    expect(mail.tried!.password, isEmpty);
+    expect(mail.tried!.servers.imapHost, 'imap.gmail.com');
     expect(find.text('Alice'), findsOneWidget);
     expect(find.text('alice@example.com'), findsOneWidget);
     expect(find.byKey(const Key('mail_logout')), findsOneWidget);
+    // Google wants a new sign-in: a button above the chats, gone afterwards
+    expect(find.byKey(const Key('mail_google_reconnect')), findsNothing);
+    mail.lost = true;
+    mail.notifyListeners();
+    await tester.pumpAndSettle();
+    await tapGoogle('mail_google_reconnect');
+    expect(google.asked, 'me@company.example');
+    expect(find.byKey(const Key('mail_google_reconnect')), findsNothing);
+    expect(find.text('Alice'), findsOneWidget);
     // back to Telegram: its own side, its own log-out
     await tester.tap(find.byKey(const Key('hermes_telegram')));
     await tester.pumpAndSettle();

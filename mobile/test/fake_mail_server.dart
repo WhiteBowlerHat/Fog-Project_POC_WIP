@@ -34,6 +34,14 @@ class FakeMailServer {
   final List<Socket> _sockets = [];
   int logins = 0;
 
+  /// Access tokens accepted (as Google does) -> address.
+  final Map<String, String> tokens = {};
+
+  FakeAccount? _byToken(String base64Text) {
+    final m = RegExp('^user=(.*)\u0001auth=Bearer (.*)\u0001\u0001\$').firstMatch(utf8.decode(base64.decode(base64Text)));
+    return m != null && tokens[m.group(2)] == m.group(1) ? accounts[m.group(1)] : null;
+  }
+
   /// The provider puts the emails sent in Sent by itself (like Gmail).
   bool savesSent = false;
 
@@ -163,6 +171,19 @@ class _ImapSession {
         send('$tag OK bye');
         await socket.flush();
         return;
+      }
+      if (rest.startsWith('AUTHENTICATE XOAUTH2 ')) {
+        account = server._byToken(rest.substring(21));
+        if (account == null) {
+          // the reason first, as Gmail does: an empty line is expected back
+          send('+ ${base64.encode(utf8.encode('{"status":"400"}'))}');
+          if (await r.line() != '') throw StateError('empty line expected');
+          send('$tag NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)');
+        } else {
+          server.logins++;
+          send('$tag OK done');
+        }
+        continue;
       }
       try {
         send('$tag ${_run(rest, literals)}');
@@ -368,12 +389,23 @@ class _SmtpSession {
       final c = l.toUpperCase();
       if (c.startsWith('EHLO')) {
         send('250-fake');
-        send('250 AUTH PLAIN LOGIN');
+        send('250 AUTH PLAIN LOGIN XOAUTH2');
       } else if (c.startsWith('AUTH PLAIN ')) {
         final p = utf8.decode(base64.decode(l.substring(11))).split('\u0000');
         final a = server.accounts[p[1]];
         account = a != null && a.password == p[2] ? a : null;
         send(account == null ? '535 wrong password' : '235 ok');
+      } else if (c == 'AUTH XOAUTH2') {
+        send('334 ');
+        account = server._byToken(await r.line());
+        if (account == null) {
+          send('334 ${base64.encode(utf8.encode('{"status":"400"}'))}');
+          await r.line();
+          send('535-5.7.8 Username and Password not accepted.');
+          send('535 5.7.8 see the help');
+        } else {
+          send('235 ok');
+        }
       } else if (account == null) {
         send('530 authenticate first');
       } else if (c.startsWith('MAIL FROM')) {

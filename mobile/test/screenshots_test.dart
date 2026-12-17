@@ -230,12 +230,9 @@ void main() {
           state: state, telegram: tg, telegramSecrets: SecretDetector(tg), mail: mail, mailSecrets: SecretDetector(mail)),
     ));
     await settle(tester);
-    await tester.enterText(
-        find.descendant(of: find.byKey(const Key('mail_address')), matching: find.byType(TextField)), 'moi@gmail.com');
-    await settle(tester);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/mail_login_fr.png'));
     await mail.signIn(const MailAccount(
-        address: 'moi@gmail.com', password: 'x', servers: MailServers('imap.gmail.com', 'smtp.gmail.com')));
+        address: 'moi@gmail.com', google: true, servers: MailServers('imap.gmail.com', 'smtp.gmail.com')));
     await settle(tester);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/mail_chats_fr.png'));
     await tester.tap(find.text('Alice'));

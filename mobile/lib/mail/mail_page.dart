@@ -34,6 +34,7 @@ class _MailPageState extends State<MailPage> {
   final _imap = TextEditingController();
   final _smtp = TextEditingController();
   bool _busy = false;
+  int _visit = 0;
   String? _error;
 
   MailService get mail => widget.service;
@@ -97,6 +98,48 @@ class _MailPageState extends State<MailPage> {
     if (mounted) setState(() => _busy = false);
   }
 
+  /// With Google's own screen: no password to type nor to create.
+  Future<void> _google({bool again = false}) async {
+    final t = widget.state.t;
+    final typed = normalAddress(_address.text);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final done = again
+          ? await mail.reconnectGoogle()
+          : await mail.signInWithGoogle(
+              address: typed != null && providerFor(typed)?.name == 'Gmail' ? typed : null, name: _name.text.trim());
+      if (!done) {
+        _error = t('mail_google_cancelled');
+      } else if (again) {
+        _visit++; // the list is read again
+      } else {
+        _password.clear();
+      }
+    } on ServiceError catch (e) {
+      _error = mail.describe(t, e);
+    } catch (e) {
+      _error = t('mail_error', {'error': '${e.runtimeType}'});
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Widget _googleButton(Strings t, Key key, {bool again = false}) => _busy
+      ? const Center(child: CircularProgressIndicator())
+      : SharpButton(t(again ? 'mail_google_reconnect' : 'mail_google'),
+          key: key,
+          icon: Icons.account_circle_outlined,
+          primary: true,
+          expand: true,
+          onPressed: () => _google(again: again));
+
+  Widget _errorText() => Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Text(_error!, key: const Key('mail_form_error'), style: const TextStyle(color: FogColors.error)),
+      );
+
   /// Servers of an address whose provider is not known: the usual names.
   void _onAddress(String _) {
     final a = normalAddress(_address.text);
@@ -122,6 +165,7 @@ class _MailPageState extends State<MailPage> {
       MailState.starting => const Center(child: CircularProgressIndicator()),
       MailState.signedOut => _form(t),
       MailState.ready => ChatList(
+          key: ValueKey('mail_list_$_visit'),
           state: widget.state,
           service: mail,
           secrets: widget.secrets,
@@ -129,12 +173,21 @@ class _MailPageState extends State<MailPage> {
           openChatId: widget.openChatId,
           status: mail.account?.address ?? '',
           emptyText: t('mail_no_chats'),
-          header: (_, open) => SharpButton(t('mail_new_chat'),
-              key: const Key('mail_new_chat'),
-              icon: Icons.edit_outlined,
-              primary: true,
-              expand: true,
-              onPressed: () => _newChat(open)),
+          header: (_, open) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (mail.googleLost) ...[
+              Text(t('mail_google_again'), style: const TextStyle(color: FogColors.warning, height: 1.4)),
+              const SizedBox(height: 10),
+              _googleButton(t, const Key('mail_google_reconnect'), again: true),
+              if (_error != null) _errorText(),
+              const SizedBox(height: 12),
+            ],
+            SharpButton(t('mail_new_chat'),
+                key: const Key('mail_new_chat'),
+                icon: Icons.edit_outlined,
+                primary: !mail.googleLost,
+                expand: true,
+                onPressed: () => _newChat(open)),
+          ]),
         ),
     };
   }
@@ -144,6 +197,8 @@ class _MailPageState extends State<MailPage> {
     final provider = address == null ? null : providerFor(address);
     final refused = provider != null && provider.servers == null;
     final unknown = address != null && provider == null;
+    final google = mail.google.available;
+    final gmail = google && provider?.name == 'Gmail';
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -159,6 +214,15 @@ class _MailPageState extends State<MailPage> {
           Expanded(child: Text(t('mail_not_encrypted'), style: const TextStyle(fontSize: 13, height: 1.4))),
         ]),
       ),
+      FieldLabel(t('mail_name')),
+      FogField(key: const Key('mail_name'), controller: _name, hint: t('mail_name_hint')),
+      if (google) ...[
+        const SizedBox(height: 20),
+        if (!gmail) _googleButton(t, const Key('mail_google')),
+        if (!gmail && address == null && _error != null) _errorText(),
+        const SizedBox(height: 18),
+        Text(t('mail_or_other'), textAlign: TextAlign.center, style: const TextStyle(color: FogColors.dim)),
+      ],
       FieldLabel(t('mail_address')),
       FogField(
           key: const Key('mail_address'),
@@ -172,7 +236,14 @@ class _MailPageState extends State<MailPage> {
           child: Text(t('mail_provider_refused', {'provider': provider.name}),
               style: const TextStyle(color: FogColors.warning, height: 1.4)),
         )
-      else ...[
+      else if (gmail) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text(t('mail_use_google'), style: const TextStyle(fontSize: 13, color: FogColors.dim, height: 1.4)),
+        ),
+        _googleButton(t, const Key('mail_google')),
+        if (_error != null) _errorText(),
+      ] else ...[
         FieldLabel(provider?.helpUrl != null ? t('mail_app_password') : t('mail_password')),
         FogField(
           key: const Key('mail_password'),
@@ -212,16 +283,11 @@ class _MailPageState extends State<MailPage> {
           FieldLabel(t('mail_smtp')),
           FogField(controller: _smtp, hint: 'smtp.example.com', keyboard: TextInputType.url),
         ],
-        FieldLabel(t('mail_name')),
-        FogField(controller: _name, hint: t('mail_name_hint'), action: TextInputAction.done),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: Text(_error!, key: const Key('mail_form_error'), style: const TextStyle(color: FogColors.error)),
-          ),
+        // (without an address, the error is already shown under Google's button)
+        if (_error != null && !(google && address == null)) _errorText(),
         const SizedBox(height: 22),
         if (_busy)
-          const Center(child: CircularProgressIndicator())
+          const SizedBox.shrink()
         else
           SharpButton(t('mail_sign_in'),
               key: const Key('mail_sign_in'), icon: Icons.login, primary: true, expand: true, onPressed: _signIn),

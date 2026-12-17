@@ -5,7 +5,8 @@
 //
 // The connections are always encrypted (TLS, certificate checked). The
 // password stays in the phone's secure storage (Android Keystore / iOS
-// Keychain) and only goes to the user's provider. The messages stay in the
+// Keychain) and only goes to the user's provider; with Gmail there is none, the
+// user signs in with Google (google_auth.dart). The messages stay in the
 // mailbox: they are read again at each launch, the attachments being kept in
 // the app's temporary folder until the user signs out.
 import 'dart:async';
@@ -20,6 +21,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../messaging/chat_service.dart';
+import 'google_auth.dart';
 import 'mail_format.dart';
 
 enum MailState { starting, signedOut, ready }
@@ -28,14 +30,17 @@ class MailAccount {
   final String address;
   final String name; // shown to the correspondents ('' : none)
   final String password;
+  final bool google; // signed in with Google: no password
   final MailServers servers;
-  const MailAccount({required this.address, this.name = '', required this.password, required this.servers});
+  const MailAccount(
+      {required this.address, this.name = '', this.password = '', this.google = false, required this.servers});
 
   String encode() => jsonEncode({
         'v': 1,
         'address': address,
         'name': name,
         'password': password,
+        if (google) 'google': true,
         'imap': [servers.imapHost, servers.imapPort],
         'smtp': [servers.smtpHost, servers.smtpPort, servers.smtpStartTls],
       });
@@ -49,6 +54,7 @@ class MailAccount {
         address: j['address'] as String,
         name: j['name'] as String,
         password: j['password'] as String,
+        google: j['google'] == true,
         servers: MailServers(i[0] as String, s[0] as String,
             imapPort: i[1] as int, smtpPort: s[1] as int, smtpStartTls: s[2] as bool),
       );
@@ -159,8 +165,18 @@ class MailService extends ChatService {
   /// Time left to the provider to put a copy of an email in Sent by itself.
   final Duration sentDelay;
 
-  MailService({this.plainForTests = false, Directory? cacheDir, this.sentDelay = const Duration(seconds: 2)})
-      : _cacheForTests = cacheDir;
+  final GoogleAuth google;
+  final MailServers _gmail;
+
+  MailService(
+      {this.plainForTests = false,
+      Directory? cacheDir,
+      this.sentDelay = const Duration(seconds: 2),
+      GoogleAuth? google,
+      MailServers? gmailForTests})
+      : _cacheForTests = cacheDir,
+        google = google ?? GoogleAuth(),
+        _gmail = gmailForTests ?? providerFor('x@gmail.com')!.servers!;
 
   MailState state = MailState.starting;
   MailAccount? account;
@@ -178,7 +194,7 @@ class MailService extends ChatService {
   final Set<String> _threads = {}; // Message-IDs of the emails shown
   List<_Folder>? _folders;
   bool _synced = false; // the recent emails were read once
-  bool _refused = false; // password refused: do not insist (locked accounts)
+  ServiceError? _refusal; // sign-in refused: do not insist (locked accounts)
   final Map<String, Future<String>> _downloads = {};
 
   ImapClient? _client;
@@ -238,7 +254,7 @@ class MailService extends ChatService {
     _session++;
     account = a;
     _provider = providerFor(a.address) ?? providerOfHost(a.servers.imapHost);
-    _refused = false;
+    _refusal = null;
     state = MailState.ready;
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 20), (_) {
@@ -268,7 +284,42 @@ class MailService extends ChatService {
     _use(a);
   }
 
+  /// Signs in with Google's own screen; false if the user gave up. `address`:
+  /// the Gmail address typed, otherwise Google offers those of the phone.
+  Future<bool> signInWithGoogle({String? address, String name = ''}) async {
+    final chosen = await google.choose(address);
+    if (chosen == null) return false;
+    try {
+      await signIn(MailAccount(address: chosen, name: name, google: true, servers: _gmail));
+    } on ServiceError catch (e) {
+      // otherwise Google would give the same account again without asking
+      if (_lostAccess(e)) await google.forget(chosen).timeout(_quick, onTimeout: () {});
+      rethrow;
+    }
+    return true;
+  }
+
+  static bool _lostAccess(ServiceError e) => e.key == 'mail_google_again' || e.key == 'mail_google_refused';
+
+  /// Google no longer lets Fog in: the user has to sign in again.
+  bool get googleLost => (account?.google ?? false) && _refusal != null;
+
+  /// Asks Google again for the same account; false if the user gave up.
+  Future<bool> reconnectGoogle() async {
+    final a = account;
+    if (a == null) return false;
+    final chosen = await google.choose(a.address);
+    if (chosen == null) return false;
+    if (chosen != a.address) {
+      throw ServiceError('another account', key: 'mail_google_other', args: {'address': a.address});
+    }
+    await _lock(_drop); // start again with the new access
+    await refresh(insist: true);
+    return true;
+  }
+
   Future<void> signOut() async {
+    final a = account;
     _session++;
     _timer?.cancel();
     await _secure.delete(key: _accountKey);
@@ -279,9 +330,11 @@ class MailService extends ChatService {
     }
     _threads.clear();
     _synced = false;
+    _refusal = null;
     state = MailState.signedOut;
     notifyListeners();
     await _drop();
+    if (a != null && a.google) await google.forget(a.address).timeout(_quick, onTimeout: () {});
     try {
       final dir = await _cache();
       if (await dir.exists()) await dir.delete(recursive: true);
@@ -348,19 +401,55 @@ class MailService extends ChatService {
     }
   }
 
+  /// Opens a connection with what proves who the user is: the password, or a
+  /// token from Google (asked again once if the server does not want it).
+  Future<T> _identified<T>(MailAccount a, Future<T> Function(String secret) open, {bool sending = false}) async {
+    final session = _session;
+    try {
+      if (!a.google) return await open(a.password);
+      for (var again = false;; again = true) {
+        final token = await google.token(a.address).timeout(_quick);
+        if (token == null) throw const ServiceError('no token', key: 'mail_google_again');
+        try {
+          return await open(token);
+        } on ServiceError catch (e) {
+          if (e.key != 'mail_bad_login') rethrow;
+          await google.drop(token);
+          if (again) throw ServiceError(e.message, key: 'mail_google_refused');
+        }
+      }
+    } on ServiceError catch (e) {
+      if ((_lostAccess(e) || (e.key == 'mail_bad_login' && !sending)) && session == _session && state == MailState.ready) {
+        _refusal = e;
+        notifyListeners();
+      }
+      rethrow;
+    }
+  }
+
   Future<ImapClient> _connect() async {
     final a = account;
     if (a == null) throw const ServiceError('signed out', key: 'mail_signed_out');
     final open = _client;
     if (open != null && open.isConnected && open.isLoggedIn) return open;
     await _drop();
+    final session = _session;
+    final c = await _identified(a, (secret) => _openImap(a, secret));
+    if (_refusal != null && session == _session) {
+      _refusal = null;
+      notifyListeners();
+    }
+    return _client = c;
+  }
+
+  Future<ImapClient> _openImap(MailAccount a, String secret) async {
     final s = a.servers;
     final c = ImapClient(defaultWriteTimeout: _quick, defaultResponseTimeout: _quick);
     try {
       await c.connectToServer(s.imapHost, s.imapPort, isSecure: !plainForTests);
       final user = (_provider?.localLogin ?? false) ? a.address.split('@').first : a.address;
       try {
-        await c.login(user, a.password);
+        await (a.google ? c.authenticateWithOAuth2(a.address, secret) : c.login(user, secret));
       } on ImapException catch (e) {
         throw ServiceError('${e.message}', key: 'mail_bad_login');
       }
@@ -368,7 +457,7 @@ class MailService extends ChatService {
       unawaited(c.disconnect().catchError((_) {}));
       rethrow;
     }
-    return _client = c;
+    return c;
   }
 
   /// Runs an operation on the mailbox; tried again once after a lost connection.
@@ -380,7 +469,6 @@ class MailService extends ChatService {
             return await f(c).timeout(timeout);
           } catch (e) {
             final said = e is ServiceError || (e is ImapException && (_client?.isConnected ?? false));
-            if (e is ServiceError && e.key == 'mail_bad_login') _refused = true;
             if (!said) await _drop();
             if (said || again || session != _session) throw _asError(e);
           }
@@ -397,6 +485,10 @@ class MailService extends ChatService {
   Future<SmtpClient> _smtp() async {
     final a = account;
     if (a == null) throw const ServiceError('signed out', key: 'mail_signed_out');
+    return _identified(a, (secret) => _openSmtp(a, secret), sending: true);
+  }
+
+  Future<SmtpClient> _openSmtp(MailAccount a, String secret) async {
     final s = a.servers;
     final c = SmtpClient('[127.0.0.1]');
     try {
@@ -406,8 +498,14 @@ class MailService extends ChatService {
       if (s.smtpStartTls && !plainForTests) await c.startTls().timeout(_quick);
       try {
         await c
-            .authenticate(a.address, a.password,
-                c.serverInfo.supportsAuth(AuthMechanism.plain) ? AuthMechanism.plain : AuthMechanism.login)
+            .authenticate(
+                a.address,
+                secret,
+                a.google
+                    ? AuthMechanism.xoauth2
+                    : c.serverInfo.supportsAuth(AuthMechanism.plain)
+                        ? AuthMechanism.plain
+                        : AuthMechanism.login)
             .timeout(_quick);
       } on SmtpException catch (e) {
         throw ServiceError('${e.message}', key: 'mail_bad_login');
@@ -538,8 +636,8 @@ class MailService extends ChatService {
 
   /// Looks for new emails (and the recent ones, the first time).
   Future<void> refresh({bool insist = false}) {
-    if (insist) _refused = false;
-    if (_refused) return Future.error(const ServiceError('refused', key: 'mail_bad_login'));
+    final refusal = _refusal;
+    if (refusal != null && !insist) return Future.error(refusal);
     return _refreshing ??= _imap(_sync, timeout: _long).whenComplete(() => _refreshing = null);
   }
 
