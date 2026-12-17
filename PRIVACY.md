@@ -1,6 +1,6 @@
 # Politique de confidentialité — Fog
 
-*Dernière mise à jour : 15 décembre 2026* · [English version below](#privacy-policy--fog)
+*Dernière mise à jour : 17 décembre 2026* · [English version below](#privacy-policy--fog)
 
 Fog (« l'application ») est développée par Fog project. Cette page explique
 quelles données l'application traite et où elles vont.
@@ -15,7 +15,10 @@ serveur, pas de compte Fog, pas de publicité ni de statistiques d'usage.
 - Les images produites sont enregistrées là où vous le demandez, ou partagées
   avec l'application que vous choisissez.
 
-## Hermes (messagerie via Telegram)
+## Hermes (messagerie)
+Hermes fonctionne avec votre compte Telegram, votre boîte mail, ou les deux.
+
+### Avec Telegram
 - Hermes utilise **votre compte Telegram** (bibliothèque officielle TDLib).
   Votre numéro de téléphone, le code de connexion, vos conversations et vos
   messages sont échangés **directement entre votre téléphone et les serveurs
@@ -24,14 +27,30 @@ serveur, pas de compte Fog, pas de publicité ni de statistiques d'usage.
   s'applique à ces données.
 - Les données de session Telegram sont conservées dans l'espace privé de
   l'application sur votre téléphone.
+
+### Avec votre boîte mail
+- L'application se connecte **directement** aux serveurs de votre fournisseur
+  de messagerie, par une connexion chiffrée, sans passer par le développeur.
+  La politique de confidentialité de votre fournisseur s'applique.
+- Votre adresse et votre mot de passe sont conservés dans le stockage sécurisé
+  du téléphone et ne sont envoyés qu'à votre fournisseur.
+- Pour trouver les messages de Fog, l'application lit les en-têtes
+  (expéditeur, destinataire, date, identifiants) des 500 derniers emails reçus
+  et envoyés. Elle ne lit le contenu que des emails envoyés avec Fog et de
+  leurs réponses.
+- **Les messages normaux sont des emails ordinaires, non chiffrés** : votre
+  fournisseur et celui de votre contact peuvent les lire. Les emails de Fog
+  portent un en-tête invisible qui permet de les reconnaître.
+
+### Messages secrets et clés
+- Les messages secrets sont cachés dans des images et protégés par une clé :
+  Telegram ou votre fournisseur de messagerie ne voient que des images.
 - Les clés des conversations sont conservées dans le stockage sécurisé du
   téléphone (Android Keystore / trousseau iOS) et ne sont jamais envoyées :
   elles s'échangent en face à face, par QR code ou mot de passe.
-- Les messages secrets sont chiffrés avant l'envoi : Telegram ne voit qu'une
-  image.
 
 ## Notifications
-Quand un message Telegram arrive, Fog peut afficher une notification créée
+Quand un message arrive, Fog peut afficher une notification créée
 par le téléphone lui-même (aucun serveur de notifications). Elle indique
 seulement le nom de la conversation, jamais le contenu du message. Elles se
 désactivent dans les paramètres de Fog ou du téléphone.
@@ -51,10 +70,14 @@ enregistre ceux que vous lui demandez d'enregistrer.
   conversations sont conservées).
 - Désinstaller l'application supprime ses données sur le téléphone (sur
   iPhone, le trousseau peut conserver les clés après la désinstallation).
-- Les données détenues par Telegram se gèrent depuis Telegram.
+- Déconnexion de la boîte mail : même bouton. L'adresse, le mot de passe et les
+  pièces jointes gardées sur le téléphone sont effacés ; les emails restent
+  dans votre boîte.
+- Les données détenues par Telegram se gèrent depuis Telegram, les emails
+  depuis votre boîte mail.
 
 ## Sécurité
-Chiffrement scrypt, XChaCha20 et HMAC. Les écrans sensibles sont protégés
+scrypt, XChaCha20 et HMAC pour les messages secrets, TLS pour les connexions. Les écrans sensibles sont protégés
 contre les captures d'écran.
 
 ## Enfants
@@ -68,7 +91,7 @@ Contact :  theimax99@gmail.com
 
 # Privacy policy — Fog
 
-*Last updated: December 15, 2026*
+*Last updated: December 17, 2026*
 
 Fog ("the app") is developed by Fog project. This page explains what data the
 app handles and where it goes.
@@ -83,20 +106,39 @@ account, no ads and no usage analytics.
 - The images produced are saved where you ask, or shared with the app you
   choose.
 
-## Hermes (messaging through Telegram)
+## Hermes (messaging)
+Hermes works with your Telegram account, your mailbox, or both.
+
+### With Telegram
 - Hermes uses **your Telegram account** (official TDLib library). Your phone
   number, the login code, your chats and messages travel **directly between
   your phone and Telegram's servers**, never through the developer.
   [Telegram's privacy policy](https://telegram.org/privacy) applies to them.
 - The Telegram session data is kept in the app's private storage on your
   phone.
+
+### With your mailbox
+- The app connects **directly** to the servers of your email provider, over an
+  encrypted connection, never through the developer. Your provider's privacy
+  policy applies.
+- Your address and password are kept in the phone's secure storage and are only
+  sent to your provider.
+- To find the messages of Fog, the app reads the headers (sender, recipient,
+  date, identifiers) of the last 500 emails received and sent. It only reads
+  the contents of the emails sent with Fog and of the replies to them.
+- **Normal messages are ordinary emails, not encrypted**: your provider and
+  your contact's can read them. The emails of Fog carry an invisible header
+  that identifies them.
+
+### Secret messages and keys
+- Secret messages are hidden in images and protected by a key: Telegram or your
+  email provider only see images.
 - Chat keys are kept in the phone's secure storage (Android Keystore / iOS
   keychain) and are never sent: they are exchanged face to face, by QR code or
   password.
-- Secret messages are encrypted before sending: Telegram only sees a picture.
 
 ## Notifications
-When a Telegram message arrives, Fog can show a notification created by the
+When a message arrives, Fog can show a notification created by the
 phone itself (no notification server). It only shows the name of the chat,
 never the content of the message. They can be turned off in Fog's settings or
 the phone's.
@@ -115,10 +157,12 @@ it to save.
 - Log out of Telegram: *Log out* button in Hermes (chat keys are kept).
 - Uninstalling the app deletes its data on the phone (on iPhone, the keychain
   may keep the keys after uninstalling).
-- Data held by Telegram is managed from Telegram.
+- Disconnect the mailbox: same button. The address, the password and the
+  attachments kept on the phone are erased; the emails stay in your mailbox.
+- Data held by Telegram is managed from Telegram, emails from your mailbox.
 
 ## Security
-scrypt, XChaCha20 and HMAC encryption. Sensitive screens are protected against
+scrypt, XChaCha20 and HMAC for the secret messages, TLS for the connections. Sensitive screens are protected against
 screenshots.
 
 ## Children

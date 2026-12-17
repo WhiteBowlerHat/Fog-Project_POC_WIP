@@ -82,12 +82,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A notification when a Telegram message arrives (on by default).
+  /// A notification when a message arrives (on by default).
   bool get notifications => _notifications;
 
   set notifications(bool on) {
     _notifications = on;
     _prefs.setBool('notifications', on);
+    notifyListeners();
+  }
+
+  /// Hermes shows the mail side (otherwise Telegram): the last one used.
+  bool get hermesMail => _prefs.getString('hermes_service') == 'mail';
+
+  set hermesMail(bool on) {
+    _prefs.setString('hermes_service', on ? 'mail' : 'telegram');
     notifyListeners();
   }
 

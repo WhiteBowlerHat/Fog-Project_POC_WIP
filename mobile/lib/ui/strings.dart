@@ -4,6 +4,58 @@
 const languages = {'fr': 'Français', 'en': 'English'};
 
 const _en = {
+  // Mail
+  'mail': 'Mail',
+  'mail_error': 'Mail: {error}',
+  'mail_login_title': 'Connect your mailbox',
+  'mail_login_text': 'Fog uses your own email address: your conversations are sorted by sender. Only the emails '
+      'sent with Fog, and the replies to them, are shown here. They stay in your mailbox.',
+  'mail_not_encrypted': 'Normal messages are ordinary emails, not encrypted: the email providers can read them. '
+      'Turn on Secret mode (the lock) to hide a message in images, protected by a key.',
+  'mail_clear_notice': 'Ordinary email: not encrypted. Turn on the lock to hide it.',
+  'mail_sender_not_checked': 'Your provider does not tell Fog whether the senders are genuine.',
+  'mail_sender_failed': 'Your provider says this sender is probably forged.',
+  'mail_sender_unknown': 'Sender not confirmed',
+  'mail_address': 'Your email address',
+  'mail_password': 'Password of your mailbox',
+  'mail_app_password': 'App password',
+  'mail_name': 'Your name (optional)',
+  'mail_name_hint': 'Shown to the people you write to',
+  'mail_sign_in': 'Connect',
+  'mail_open_passwords': 'Create an app password',
+  'mail_help_gmail': 'Gmail does not accept your usual password here. Create an "app password" (16 letters) for Fog: '
+      'your Google account must have 2-Step Verification turned on.',
+  'mail_help_icloud': 'Apple does not accept your usual password here. Create an "app-specific password" for Fog on '
+      'account.apple.com > Sign-In and Security.',
+  'mail_help_yahoo': 'Yahoo does not accept your usual password here. Create an "app password" for Fog in the '
+      'security page of your account.',
+  'mail_help_orange': 'If Orange refuses: allow mail apps in the settings of your mailbox on orange.fr.',
+  'mail_help_gmx': 'First allow access by POP3 and IMAP in the settings of your mailbox on the GMX site.',
+  'mail_provider_refused': '{provider} does not let other apps sign in with a password: Fog cannot use this address yet. '
+      'Use another address.',
+  'mail_servers_text': 'Fog does not know this provider. Check the names of the servers on its site (the connection '
+      'is always encrypted).',
+  'mail_imap': 'Incoming server (IMAP)',
+  'mail_smtp': 'Outgoing server (SMTP)',
+  'mail_bad_address': 'This email address is not valid.',
+  'mail_no_password': 'Type the password.',
+  'mail_bad_server': 'Type both servers, e.g. imap.example.com and smtp.example.com.',
+  'mail_bad_login': 'The provider refused the address or the password.',
+  'mail_no_network': 'The mail server does not answer. Check your connection.',
+  'mail_tls': 'No secure connection with the mail server: nothing was sent.',
+  'mail_signed_out': 'Not connected to your mailbox.',
+  'mail_too_big': 'Too big for an email: {max} MB at most per file.',
+  'mail_file_missing': 'This file is no longer in the mailbox.',
+  'mail_logout': 'Disconnect the mailbox',
+  'mail_logout_question': 'Disconnect this mailbox from Fog? The password is erased from this phone. The emails stay in '
+      'your mailbox, and the keys of the chats are kept.',
+  'mail_new_chat': 'New conversation',
+  'mail_their_address': 'Email address of your contact',
+  'mail_their_name': 'Name (optional)',
+  'mail_new_chat_text': 'A contact without Fog gets an ordinary email, and their reply appears here. Fog is needed to '
+      'read a secret message.',
+  'mail_no_chats': 'No conversation yet. Start one with the button above.',
+  'covers_resized': 'Big images were made smaller, to fit in an email.',
   // Telegram messaging
   'messages': 'Messages',
   'tg_setup_title': 'Telegram messaging',
@@ -33,8 +85,8 @@ const _en = {
   'chat_key': 'Fog key of this chat',
   'set_key': 'Set the key',
   'change_key': 'Change the key',
-  'key_needed': 'Set the Fog key shared with this contact (the same on both phones, given another '
-      'way than Telegram) to read and send messages.',
+  'key_needed': 'Set the Fog key shared with this contact (the same on both phones, given outside '
+      'this chat) to read and send messages.',
   'key_saved': 'Key saved.',
   'no_fog_messages': 'No Fog message in this chat yet.',
   'no_messages': 'No message in this chat yet.',
@@ -49,7 +101,7 @@ const _en = {
   'notif_many': '{n} new messages',
   'notif_channel': 'Hermes messages',
   'notifications': 'Notifications',
-  'notifications_hint': 'A notification when a Telegram message arrives: the name of the chat, never the content.',
+  'notifications_hint': 'A notification when a message arrives (Telegram or email): the name of the chat, never the content.',
   'coffee_question': 'Enjoy the app?',
   'coffee_link': 'Buy me a coffee',
   'password_empty': 'Type a password, or generate one.',
@@ -62,8 +114,8 @@ const _en = {
   'no_key_question': 'The chat with {chat} has no Fog key yet: secret messages can be neither read nor '
       'sent. Set a key now?',
   'later': 'Later',
-  'key_choose': 'Choose how you and your contact agree on the key. Do it in person, or another way '
-      'than Telegram: whoever has the key can read the secrets.',
+  'key_choose': 'Choose how you and your contact agree on the key. Do it in person, or by a call: never '
+      'in this chat. Whoever has the key can read the secrets.',
   'key_mode_qr': 'QR code',
   'key_mode_qr_text': 'Fog creates a random 256-bit key (impossible to guess) and shows it as a QR code; '
       'your contact scans it with Fog. Best done face to face.',
@@ -110,9 +162,9 @@ const _en = {
   'qr_not_fog': 'This QR code is not a Fog key.',
   'password': 'Password',
   'password_page_text': 'Generate a secure password of 16 random characters, or type one you agreed on '
-      'with your contact. Give it another way than Telegram (in person, aloud).',
+      'with your contact. Give it outside this chat (in person, aloud).',
   'generate_password': 'Generate a password',
-  'password_share_hint': 'Give it to your contact another way than Telegram.',
+  'password_share_hint': 'Give it to your contact outside this chat.',
   'password_own': 'Password',
   'strength_0': 'Very weak · not secure',
   'strength_1': 'Weak · not secure',
@@ -138,7 +190,7 @@ const _en = {
   'secret_large_toast': 'Big secret message received',
   'secret_large_from': 'Big secret message received · {chat}',
   'menu_crypto': 'Encrypt · Decrypt',
-  'menu_hermes': 'Telegram messaging',
+  'menu_hermes': 'Messages: Telegram or email',
   'logout_short': 'Log out',
   'choose_images': 'Choose images',
   'add_images': 'Add images',
@@ -171,8 +223,8 @@ const _en = {
   'secret_mode': 'Secret mode: the message, or files (paperclip), will be hidden in images.',
   'secret_hint': 'Hidden message',
   'secret_title': 'Send a secret message',
-  'secret_explain': 'The secret is spread over these images, sent as files (never recompressed; '
-      'by albums of 10). Your contact sees ordinary pictures; Fog finds the secret with the key of '
+  'secret_explain': 'The secret is spread over these images, sent as files (never '
+      'recompressed). Your contact sees ordinary pictures; Fog finds the secret with the key of '
       'the chat. Add images for a big file.',
   'visible_caption': 'Visible caption (optional)',
   'visible_caption_hint': 'Seen by everyone, e.g. "Look at this view"',
@@ -314,6 +366,58 @@ const _en = {
 };
 
 const _fr = {
+  // Mail
+  'mail': 'Mail',
+  'mail_error': 'Mail : {error}',
+  'mail_login_title': 'Connecter ta boîte mail',
+  'mail_login_text': "Fog utilise ta propre adresse email : tes conversations sont classées par expéditeur. Seuls les "
+      "emails envoyés avec Fog, et leurs réponses, s'affichent ici. Ils restent dans ta boîte mail.",
+  'mail_not_encrypted': "Les messages normaux sont de simples emails, non chiffrés : les fournisseurs de messagerie "
+      "peuvent les lire. Active le mode secret (le cadenas) pour cacher un message dans des images, protégé par une clé.",
+  'mail_clear_notice': 'Email ordinaire : non chiffré. Active le cadenas pour le cacher.',
+  'mail_sender_not_checked': "Ton fournisseur n'indique pas à Fog si les expéditeurs sont authentiques.",
+  'mail_sender_failed': 'Ton fournisseur signale que cet expéditeur est probablement usurpé.',
+  'mail_sender_unknown': 'Expéditeur non confirmé',
+  'mail_address': 'Ton adresse email',
+  'mail_password': 'Mot de passe de ta boîte mail',
+  'mail_app_password': "Mot de passe d'application",
+  'mail_name': 'Ton nom (facultatif)',
+  'mail_name_hint': 'Visible par les personnes à qui tu écris',
+  'mail_sign_in': 'Connecter',
+  'mail_open_passwords': "Créer un mot de passe d'application",
+  'mail_help_gmail': "Gmail n'accepte pas ici ton mot de passe habituel. Crée un « mot de passe d'application » "
+      "(16 lettres) pour Fog : la validation en deux étapes doit être activée sur ton compte Google.",
+  'mail_help_icloud': "Apple n'accepte pas ici ton mot de passe habituel. Crée un « mot de passe pour application » pour "
+      "Fog sur account.apple.com > Connexion et sécurité.",
+  'mail_help_yahoo': "Yahoo n'accepte pas ici ton mot de passe habituel. Crée un « mot de passe d'application » pour Fog "
+      "dans la page sécurité de ton compte.",
+  'mail_help_orange': 'Si Orange refuse : autorise les applis de messagerie dans les paramètres de ta boîte sur orange.fr.',
+  'mail_help_gmx': "Autorise d'abord l'accès par POP3 et IMAP dans les paramètres de ta boîte sur le site de GMX.",
+  'mail_provider_refused': "{provider} ne laisse pas les autres applis se connecter avec un mot de passe : Fog ne peut pas "
+      "encore utiliser cette adresse. Utilise une autre adresse.",
+  'mail_servers_text': "Fog ne connaît pas ce fournisseur. Vérifie le nom des serveurs sur son site (la connexion est "
+      "toujours chiffrée).",
+  'mail_imap': 'Serveur de réception (IMAP)',
+  'mail_smtp': "Serveur d'envoi (SMTP)",
+  'mail_bad_address': "Cette adresse email n'est pas valide.",
+  'mail_no_password': 'Saisis le mot de passe.',
+  'mail_bad_server': 'Saisis les deux serveurs, ex. imap.exemple.com et smtp.exemple.com.',
+  'mail_bad_login': "Le fournisseur a refusé l'adresse ou le mot de passe.",
+  'mail_no_network': 'Le serveur de messagerie ne répond pas. Vérifie ta connexion.',
+  'mail_tls': "Pas de connexion sécurisée avec le serveur de messagerie : rien n'a été envoyé.",
+  'mail_signed_out': 'Ta boîte mail est déconnectée.',
+  'mail_too_big': 'Trop gros pour un email : {max} Mo au plus par fichier.',
+  'mail_file_missing': "Ce fichier n'est plus dans la boîte mail.",
+  'mail_logout': 'Déconnecter la boîte mail',
+  'mail_logout_question': "Déconnecter cette boîte mail de Fog ? Le mot de passe est effacé de ce téléphone. Les emails "
+      "restent dans ta boîte, et les clés des conversations sont conservées.",
+  'mail_new_chat': 'Nouvelle conversation',
+  'mail_their_address': 'Adresse email de ton contact',
+  'mail_their_name': 'Nom (facultatif)',
+  'mail_new_chat_text': "Un contact sans Fog reçoit un email ordinaire, et sa réponse s'affiche ici. Il faut Fog pour lire "
+      "un message secret.",
+  'mail_no_chats': 'Pas encore de conversation. Commences-en une avec le bouton ci-dessus.',
+  'covers_resized': 'Les grandes images ont été réduites, pour tenir dans un email.',
   // Messagerie Telegram
   'messages': 'Messages',
   'tg_setup_title': 'Messagerie Telegram',
@@ -346,7 +450,7 @@ const _fr = {
   'set_key': 'Définir la clé',
   'change_key': 'Changer la clé',
   'key_needed': 'Définis la clé Fog partagée avec ce contact (la même sur les deux téléphones, '
-      'transmise autrement que par Telegram) pour lire et envoyer des messages.',
+      'transmise en dehors de cette conversation) pour lire et envoyer des messages.',
   'key_saved': 'Clé enregistrée.',
   'no_fog_messages': 'Aucun message Fog dans cette conversation pour l’instant.',
   'no_messages': 'Aucun message dans cette conversation pour l’instant.',
@@ -361,7 +465,7 @@ const _fr = {
   'notif_many': '{n} nouveaux messages',
   'notif_channel': 'Messages Hermes',
   'notifications': 'Notifications',
-  'notifications_hint': "Une notification à l'arrivée d'un message Telegram : le nom de la conversation, jamais son contenu.",
+  'notifications_hint': "Une notification à l'arrivée d'un message (Telegram ou email) : le nom de la conversation, jamais son contenu.",
   'coffee_question': "Tu aimes l'application ?",
   'coffee_link': 'Offre-moi un café',
   'password_empty': 'Saisis un mot de passe, ou génères-en un.',
@@ -375,7 +479,7 @@ const _fr = {
       "peuvent être ni lus ni envoyés. Définir une clé maintenant ?",
   'later': 'Plus tard',
   'key_choose': "Choisis comment ton contact et toi convenez de la clé. Fais-le en personne, ou "
-      "autrement que par Telegram : qui a la clé peut lire les secrets.",
+      "en dehors de cette conversation : qui a la clé peut lire les secrets.",
   'key_mode_qr': 'QR code',
   'key_mode_qr_text': "Fog crée une clé aléatoire de 256 bits (impossible à deviner) et l'affiche en QR "
       "code ; ton contact la scanne avec Fog. Idéalement face à face.",
@@ -423,9 +527,9 @@ const _fr = {
   'qr_not_fog': "Ce QR code n'est pas une clé Fog.",
   'password': 'Mot de passe',
   'password_page_text': "Génère un mot de passe sécurisé de 16 caractères aléatoires, ou saisis celui "
-      "convenu avec ton contact. Transmets-le autrement que par Telegram (en personne, de vive voix).",
+      "convenu avec ton contact. Transmets-le en dehors de cette conversation (en personne, de vive voix).",
   'generate_password': 'Générer un mot de passe',
-  'password_share_hint': 'Transmets-le à ton contact autrement que par Telegram.',
+  'password_share_hint': 'Transmets-le à ton contact en dehors de cette conversation.',
   'password_own': 'Mot de passe',
   'strength_0': 'Très faible · non sécurisé',
   'strength_1': 'Faible · non sécurisé',
@@ -452,7 +556,7 @@ const _fr = {
   'secret_large_toast': 'Message secret volumineux reçu',
   'secret_large_from': 'Message secret volumineux reçu · {chat}',
   'menu_crypto': 'Chiffrer · Déchiffrer',
-  'menu_hermes': 'Messagerie Telegram',
+  'menu_hermes': 'Messages : Telegram ou email',
   'logout_short': 'Déconnexion',
   'choose_images': 'Choisir des images',
   'add_images': 'Ajouter des images',
@@ -487,7 +591,7 @@ const _fr = {
   'secret_hint': 'Message caché',
   'secret_title': 'Envoyer un message secret',
   'secret_explain': "Le secret est réparti sur ces images, envoyées en fichiers (jamais "
-      "recompressées ; par albums de 10). Ton contact voit des images ordinaires ; Fog y trouve le "
+      "recompressées). Ton contact voit des images ordinaires ; Fog y trouve le "
       "secret avec la clé de la conversation. Ajoute des images pour un gros fichier.",
   'visible_caption': 'Légende visible (facultatif)',
   'visible_caption_hint': 'Vue par tous, ex. « Regarde cette vue »',

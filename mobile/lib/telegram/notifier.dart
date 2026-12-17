@@ -1,4 +1,4 @@
-// Notifications of the Telegram messages received, shown by the phone itself
+// Notifications of the messages received (Telegram, email), shown by the phone itself
 // (no push server: Fog has none). They work while the app runs, in the
 // foreground or in the background, until the system stops it.
 //
@@ -10,21 +10,23 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../messaging/chat_service.dart';
 import '../ui/app_state.dart';
 import 'secret_detector.dart';
-import 'telegram_service.dart';
 
 class MessageNotifier {
   final AppState state;
-  final TelegramService tg;
-  final SecretDetector secrets;
+
+  /// Each messaging service with its detector of secrets.
+  final List<SecretDetector> sources;
   final _plugin = FlutterLocalNotificationsPlugin();
   final _taps = StreamController<int>.broadcast();
   final Map<int, int> _counts = {}; // chat id -> messages not seen yet
-  StreamSubscription<TgMessage>? _sub;
+  final Set<(int, int)> _albums = {}; // files received together: counted once (email)
+  final List<StreamSubscription<ChatMessage>> _subs = [];
   bool _ready = false;
 
-  MessageNotifier(this.state, this.tg, this.secrets);
+  MessageNotifier(this.state, this.sources);
 
   /// Chat ids of the notifications the user tapped.
   Stream<int> get taps => _taps.stream;
@@ -39,7 +41,7 @@ class MessageNotifier {
       await _plugin.initialize(
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('@drawable/ic_stat_fog'),
-          // asked later, once signed in to Telegram (not at the first launch)
+          // asked later, once signed in (not at the first launch)
           iOS: DarwinInitializationSettings(
               requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
         ),
@@ -49,7 +51,9 @@ class MessageNotifier {
         },
       );
       _ready = true;
-      _sub = tg.newMessages.listen(_onMessage);
+      for (final s in sources) {
+        _subs.add(s.service.newMessages.listen((m) => _onMessage(s, m)));
+      }
       final launch = await _plugin.getNotificationAppLaunchDetails();
       if (launch?.didNotificationLaunchApp ?? false) return int.tryParse(launch!.notificationResponse?.payload ?? '');
     } catch (e) {
@@ -78,15 +82,17 @@ class MessageNotifier {
 
   bool get _foreground => WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
-  Future<void> _onMessage(TgMessage m) async {
+  Future<void> _onMessage(SecretDetector source, ChatMessage m) async {
     if (m.outgoing || m.pending || !state.notifications) return;
+    if (m.warning == forgedSender) return; // would show the name of someone else
+    if (m.albumId != 0 && !_albums.add((m.chatId, m.albumId)) && source.service.oneMessagePerAlbum) return;
     // history synchronized after a reconnection: not new for the user
     if (DateTime.now().difference(m.date) > const Duration(minutes: 5)) return;
-    if (_foreground && secrets.openChat == m.chatId) return; // already on screen
-    TgChatInfo info;
+    if (_foreground && source.openChat == m.chatId) return; // already on screen
+    ChatInfo info;
     try {
-      info = await tg.chatInfo(m.chatId);
-    } on TgError {
+      info = await source.service.chatInfo(m.chatId);
+    } on ServiceError {
       return;
     }
     if (info.muted || info.channel) return;
@@ -130,7 +136,9 @@ class MessageNotifier {
   }
 
   void dispose() {
-    _sub?.cancel();
+    for (final s in _subs) {
+      s.cancel();
+    }
     _taps.close();
   }
 }

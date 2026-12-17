@@ -1,4 +1,4 @@
-// A Telegram chat in Fog: the ordinary messages, in clear, and from time to
+// A chat in Fog (Telegram or email): the ordinary messages, in clear, and from time to
 // time an image hiding a secret message, found and read automatically with the
 // chat's key. The composer sends clear text, or (lock on) a secret message
 // hidden in an image, with an optional visible caption.
@@ -11,7 +11,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/fog_engine.dart';
+import '../messaging/chat_service.dart';
 import '../ui/app_state.dart';
+import '../ui/covers.dart';
 import '../ui/engine_runner.dart';
 import '../ui/output.dart';
 import '../ui/strings.dart';
@@ -20,13 +22,12 @@ import '../ui/widgets.dart';
 import 'fog_store.dart';
 import 'key_page.dart';
 import 'secret_detector.dart';
-import 'telegram_service.dart';
 
 class ConversationPage extends StatefulWidget {
   final AppState state;
-  final TelegramService service;
+  final ChatService service;
   final SecretDetector secrets;
-  final TgChat chat;
+  final ChatEntry chat;
   const ConversationPage({
     super.key,
     required this.state,
@@ -43,7 +44,7 @@ class _ConversationPageState extends State<ConversationPage> {
   final _text = TextEditingController();
   final _scroll = ScrollController();
   String? _key;
-  List<TgMessage>? _messages; // most recent first
+  List<ChatMessage>? _messages; // most recent first
   final Map<int, Reveal> _reveals = {}; // message id -> what it hides
   final Set<int> _shown = {}; // secrets uncovered by a tap
   final Set<int> _requested = {}; // older images the user asked to search
@@ -58,7 +59,7 @@ class _ConversationPageState extends State<ConversationPage> {
   final List<StreamSubscription<Object?>> _subs = [];
 
   Strings get t => widget.state.t;
-  TelegramService get tg => widget.service;
+  ChatService get service => widget.service;
   SecretDetector get secrets => widget.secrets;
   int get chatId => widget.chat.id;
 
@@ -67,12 +68,12 @@ class _ConversationPageState extends State<ConversationPage> {
     super.initState();
     secrets.openChat = chatId;
     secrets.markSeen(chatId);
-    tg.openChat(chatId);
+    service.openChat(chatId);
     _scroll.addListener(() {
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) _loadOlder();
     });
-    _subs.add(tg.newMessages.where((m) => m.chatId == chatId).listen(_onNew));
-    _subs.add(tg.replacedMessages.where((e) => e.$2.chatId == chatId).listen((e) {
+    _subs.add(service.newMessages.where((m) => m.chatId == chatId).listen(_onNew));
+    _subs.add(service.replacedMessages.where((e) => e.$2.chatId == chatId).listen((e) {
       final (old, m) = e;
       final r = _reveals.remove(old);
       if (r != null) {
@@ -84,7 +85,7 @@ class _ConversationPageState extends State<ConversationPage> {
       _images.remove(old);
       _replace((list) => [for (final x in list) x.id == old ? m : x]);
     }));
-    _subs.add(tg.deletedMessages.where((e) => e.$1 == chatId).listen((e) {
+    _subs.add(service.deletedMessages.where((e) => e.$1 == chatId).listen((e) {
       _replace((list) => list.where((x) => !e.$2.contains(x.id)).toList());
     }));
     _init();
@@ -97,13 +98,13 @@ class _ConversationPageState extends State<ConversationPage> {
     }
     _arrival?.cancel();
     if (secrets.openChat == chatId) secrets.openChat = null;
-    tg.closeChat(chatId);
+    service.closeChat(chatId);
     _text.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  void _replace(List<TgMessage> Function(List<TgMessage>) f) {
+  void _replace(List<ChatMessage> Function(List<ChatMessage>) f) {
     if (!mounted || _messages == null) return;
     setState(() => _messages = f(_messages!));
   }
@@ -111,15 +112,15 @@ class _ConversationPageState extends State<ConversationPage> {
   Future<void> _init() async {
     _key = await ChatKeys.get(chatId);
     try {
-      final list = await tg.history(chatId);
+      final list = await service.history(chatId);
       if (!mounted) return;
       setState(() {
         _messages = list;
         _hasMore = list.isNotEmpty;
       });
       _afterLoad(list);
-    } on TgError catch (e) {
-      if (mounted) setState(() => _error = e.message);
+    } on ServiceError catch (e) {
+      if (mounted) setState(() => _error = service.describe(t, e));
     }
   }
 
@@ -128,7 +129,7 @@ class _ConversationPageState extends State<ConversationPage> {
     if (_loadingOlder || !_hasMore || list == null || list.isEmpty) return;
     _loadingOlder = true;
     try {
-      final older = await tg.history(chatId, before: list.last.id);
+      final older = await service.history(chatId, before: list.last.id);
       if (!mounted) return;
       final ids = list.map((m) => m.id).toSet();
       setState(() {
@@ -136,7 +137,7 @@ class _ConversationPageState extends State<ConversationPage> {
         _hasMore = older.isNotEmpty;
       });
       _afterLoad(older);
-    } on TgError {
+    } on ServiceError {
       // try again on the next scroll
     } finally {
       _loadingOlder = false;
@@ -144,13 +145,13 @@ class _ConversationPageState extends State<ConversationPage> {
   }
 
   /// Marks as read, finds the senders' names and looks for secrets.
-  void _afterLoad(List<TgMessage> list) {
-    tg.markRead(chatId, [for (final m in list) if (!m.outgoing) m.id]);
+  void _afterLoad(List<ChatMessage> list) {
+    service.markRead(chatId, [for (final m in list) if (!m.outgoing) m.id]);
     if (!widget.chat.private) {
       for (final id in {for (final m in list) if (!m.outgoing && m.senderUserId != 0) m.senderUserId}) {
         if (_names.containsKey(id)) continue;
         _names[id] = '';
-        tg.userName(id).then((n) {
+        service.userName(id).then((n) {
           if (mounted) setState(() => _names[id] = n);
         });
       }
@@ -159,12 +160,12 @@ class _ConversationPageState extends State<ConversationPage> {
   }
 
   /// Within the period chosen in the settings, or asked by the user.
-  bool _searchable(TgMessage m) => widget.state.inDecryptWindow(m.date) || _requested.contains(m.id);
+  bool _searchable(ChatMessage m) => widget.state.inDecryptWindow(m.date) || _requested.contains(m.id);
 
   /// Checks the messages that may hide something, most recent first (the
   /// images of a secret spread over many are put together first). Messages
   /// older than the period of the settings are left alone.
-  Future<void> _checkAll(List<TgMessage> list, {bool again = false}) async {
+  Future<void> _checkAll(List<ChatMessage> list, {bool again = false}) async {
     final todo = list.where((m) => m.mayHide && _searchable(m)).toList();
     await secrets.learn(todo);
     for (final m in todo) {
@@ -174,7 +175,7 @@ class _ConversationPageState extends State<ConversationPage> {
   }
 
   /// Checks a message and gives the result to every image of its secret.
-  Future<void> _check(TgMessage m, {bool confirmed = false}) async {
+  Future<void> _check(ChatMessage m, {bool confirmed = false}) async {
     if (!m.outgoing && !confirmed && secrets.arriving(chatId)) return; // more images coming (see _onNew)
     final r = await secrets.check(m, confirmed: confirmed);
     if (!mounted) return;
@@ -188,7 +189,7 @@ class _ConversationPageState extends State<ConversationPage> {
 
   Timer? _arrival;
 
-  void _onNew(TgMessage m) {
+  void _onNew(ChatMessage m) {
     if (!mounted) return;
     final sent = m.outgoing ? _sentSecrets.remove(m.fileName) : null;
     setState(() {
@@ -239,10 +240,10 @@ class _ConversationPageState extends State<ConversationPage> {
     if (_secretMode) return _sendSecret(text);
     setState(() => _sending = true);
     try {
-      await tg.sendText(chatId, text);
+      await service.sendText(chatId, text);
       _text.clear();
-    } on TgError catch (e) {
-      if (mounted) await showFogMessage(context, t('send'), t('tg_error', {'error': e.message}), kind: MessageKind.error);
+    } on ServiceError catch (e) {
+      if (mounted) await showFogMessage(context, t('send'), service.describe(t, e), kind: MessageKind.error);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -280,7 +281,7 @@ class _ConversationPageState extends State<ConversationPage> {
   }
 
   /// Hides a text (sent as message.txt) or a file in images chosen in the
-  /// sheet, then sends them all, in albums of 10 (Telegram's limit).
+  /// sheet, then sends them all, in the albums or emails the service allows.
   Future<void> _hide(String fileName, Uint8List data, {String? text}) async {
     final key = _key;
     if (key == null) {
@@ -292,7 +293,7 @@ class _ConversationPageState extends State<ConversationPage> {
       context: context,
       isScrollControlled: true,
       builder: (_) => _SecretSheet(
-          t: t, bits: bits, what: text != null ? null : '$fileName · ${t.size(data.length * 8)}'),
+          t: t, bits: bits, maxPixels: service.maxCoverPixels, what: text != null ? null : '$fileName · ${t.size(data.length * 8)}'),
     );
     if (choice == null || !mounted) return;
     final (covers, caption) = choice;
@@ -324,11 +325,11 @@ class _ConversationPageState extends State<ConversationPage> {
         _sentSecrets[name] = reveal;
         files.add((name, e[1] as Uint8List));
       }
-      await tg.sendFiles(chatId, files, caption: caption);
+      await service.sendFiles(chatId, files, caption: caption);
       if (text != null) _text.clear();
       if (mounted) setState(() => _secretMode = false); // back to clear messages
-    } on TgError catch (e) {
-      if (mounted) await showFogMessage(context, t('send'), t('tg_error', {'error': e.message}), kind: MessageKind.error);
+    } on ServiceError catch (e) {
+      if (mounted) await showFogMessage(context, t('send'), service.describe(t, e), kind: MessageKind.error);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -340,10 +341,10 @@ class _ConversationPageState extends State<ConversationPage> {
     if (files.isEmpty || !mounted) return;
     setState(() => _sending = true);
     try {
-      await tg.sendFiles(chatId, [for (final f in files) (f.name, await f.readAsBytes())], caption: _text.text.trim());
+      await service.sendFiles(chatId, [for (final f in files) (f.name, await f.readAsBytes())], caption: _text.text.trim());
       _text.clear();
-    } on TgError catch (e) {
-      if (mounted) await showFogMessage(context, t('send'), t('tg_error', {'error': e.message}), kind: MessageKind.error);
+    } on ServiceError catch (e) {
+      if (mounted) await showFogMessage(context, t('send'), service.describe(t, e), kind: MessageKind.error);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -358,7 +359,13 @@ class _ConversationPageState extends State<ConversationPage> {
       appBar: AppBar(
         backgroundColor: FogColors.banner,
         foregroundColor: Colors.white,
-        title: Text(widget.chat.title, overflow: TextOverflow.ellipsis),
+        title: widget.chat.subtitle == null
+            ? Text(widget.chat.title, overflow: TextOverflow.ellipsis)
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(widget.chat.title, overflow: TextOverflow.ellipsis),
+                Text(widget.chat.subtitle!,
+                    overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: FogColors.dim)),
+              ]),
         actions: [
           IconButton(
             tooltip: _key == null ? t('set_key') : t('change_key'),
@@ -373,7 +380,7 @@ class _ConversationPageState extends State<ConversationPage> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.all(12),
-              child: Text(t('tg_error', {'error': _error!}), style: const TextStyle(color: FogColors.error)),
+              child: Text(_error!, style: const TextStyle(color: FogColors.error)),
             ),
           Expanded(
             child: messages == null
@@ -410,8 +417,8 @@ class _ConversationPageState extends State<ConversationPage> {
 
   /// Messages sent together (an album) make one bubble; each group is in
   /// chronological order, the groups most recent first.
-  static List<List<TgMessage>> _groups(List<TgMessage> messages) {
-    final out = <List<TgMessage>>[];
+  static List<List<ChatMessage>> _groups(List<ChatMessage> messages) {
+    final out = <List<ChatMessage>>[];
     for (final m in messages) {
       if (m.albumId != 0 && out.isNotEmpty && out.last.first.albumId == m.albumId) {
         out.last.insert(0, m);
@@ -429,7 +436,7 @@ class _ConversationPageState extends State<ConversationPage> {
     return today ? '${two(d.hour)}:${two(d.minute)}' : '${two(d.day)}/${two(d.month)} ${two(d.hour)}:${two(d.minute)}';
   }
 
-  Widget _bubble(List<TgMessage> group) {
+  Widget _bubble(List<ChatMessage> group) {
     final first = group.first, last = group.last;
     final r = group.map((m) => _reveals[m.id]).firstWhere((x) => x != null, orElse: () => null);
     final secret = r?.isSecret ?? false;
@@ -439,7 +446,14 @@ class _ConversationPageState extends State<ConversationPage> {
     final offer = r == null && hides && !searchable; // older than the period: on request
     final pictures = group.where((m) => m.isImage && m.fileId != 0).toList();
     final captions = [for (final m in group) if (m.text.isNotEmpty) m.text];
+    final warning = group.map((m) => m.warning).firstWhere((x) => x != null, orElse: () => null);
     final children = <Widget>[
+      if (warning != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: _note(warning == forgedSender ? Icons.gpp_bad : Icons.gpp_maybe_outlined, t(warning),
+              color: warning == forgedSender ? FogColors.warning : FogColors.dim),
+        ),
       if (!first.outgoing && !widget.chat.private && (_names[first.senderUserId] ?? '').isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
@@ -450,14 +464,14 @@ class _ConversationPageState extends State<ConversationPage> {
       if (pictures.length > 1)
         Wrap(spacing: 4, runSpacing: 4, children: [for (final m in pictures) _picture(m, 124, 124, square: true)]),
       for (final m in group)
-        if (m.kind == TgKind.document && !m.isImage) _fileRow(m),
+        if (m.kind == ContentKind.document && !m.isImage) _fileRow(m),
       for (final m in group)
-        if (m.kind == TgKind.other)
+        if (m.kind == ContentKind.other)
           Text('[${t('kind_${m.other}')}]',
               style: const TextStyle(fontStyle: FontStyle.italic, color: Color(0xCCFFFFFF))),
       for (final c in captions)
         Padding(
-          padding: EdgeInsets.only(top: first.kind == TgKind.text ? 0 : 6),
+          padding: EdgeInsets.only(top: first.kind == ContentKind.text ? 0 : 6),
           child: SelectableText(c, style: const TextStyle(fontSize: 15, height: 1.3)),
         ),
       if (secret && _ownsSecret(group, r!)) _secretBox(group, r),
@@ -523,8 +537,8 @@ class _ConversationPageState extends State<ConversationPage> {
     );
   }
 
-  Widget _picture(TgMessage m, double maxW, double maxH, {bool square = false}) {
-    final path = _images[m.id] ??= tg.downloadPath(m.fileId);
+  Widget _picture(ChatMessage m, double maxW, double maxH, {bool square = false}) {
+    final path = _images[m.id] ??= service.downloadPath(m.fileId);
     return FutureBuilder<String>(
       future: path,
       builder: (_, snap) {
@@ -549,7 +563,7 @@ class _ConversationPageState extends State<ConversationPage> {
     );
   }
 
-  Widget _fileRow(TgMessage m) => Padding(
+  Widget _fileRow(ChatMessage m) => Padding(
         padding: const EdgeInsets.only(bottom: 2),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.insert_drive_file_outlined, size: 20),
@@ -559,7 +573,7 @@ class _ConversationPageState extends State<ConversationPage> {
       );
 
   /// A big secret: decrypted only after a warning (data, memory, time).
-  Widget _largeBox(List<TgMessage> group, Reveal r) => Container(
+  Widget _largeBox(List<ChatMessage> group, Reveal r) => Container(
         margin: const EdgeInsets.only(top: 8),
         padding: const EdgeInsets.all(10),
         color: const Color(0x66000000),
@@ -577,7 +591,7 @@ class _ConversationPageState extends State<ConversationPage> {
         ]),
       );
 
-  Future<void> _confirmLarge(List<TgMessage> group, Reveal r) async {
+  Future<void> _confirmLarge(List<ChatMessage> group, Reveal r) async {
     final ok = await confirmFog(
         context, t('large_title'), t('large_question', {'n': r.ids.length, 'size': t.size(r.bytes * 8)}),
         yes: t('decrypt'), no: t('cancel'));
@@ -592,24 +606,24 @@ class _ConversationPageState extends State<ConversationPage> {
     await _check(m, confirmed: true);
   }
 
-  Widget _note(IconData icon, String text) => Padding(
+  Widget _note(IconData icon, String text, {Color color = FogColors.dim}) => Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 13, color: FogColors.dim),
+          Icon(icon, size: 13, color: color),
           const SizedBox(width: 5),
-          Flexible(child: Text(text, style: const TextStyle(fontSize: 12, color: FogColors.dim))),
+          Flexible(child: Text(text, style: TextStyle(fontSize: 12, color: color))),
         ]),
       );
 
   /// A secret spread over several bubbles (albums) is shown in the newest one.
-  static bool _ownsSecret(List<TgMessage> group, Reveal r) {
+  static bool _ownsSecret(List<ChatMessage> group, Reveal r) {
     if (r.ids.isEmpty) return true;
     final newest = r.ids.reduce((a, b) => a > b ? a : b);
     return group.any((m) => m.id == newest) || !group.any((m) => r.ids.contains(m.id));
   }
 
   /// The hidden message, covered until tapped (nobody reads it over your shoulder).
-  Widget _secretBox(List<TgMessage> group, Reveal r) {
+  Widget _secretBox(List<ChatMessage> group, Reveal r) {
     final ids = {...group.map((m) => m.id), ...r.ids};
     final shown = ids.any(_shown.contains);
     final images = r.ids.length > 1 ? r.ids.length : group.where((m) => m.isPngFile).length;
@@ -659,7 +673,13 @@ class _ConversationPageState extends State<ConversationPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 0, 6),
               child: Text(t('secret_mode'), style: const TextStyle(fontSize: 12, color: Color(0xDDFFFFFF))),
-            ),
+            )
+          else
+            for (final n in service.clearNotices)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 4, 5),
+                child: Text(t(n), style: const TextStyle(fontSize: 11, color: FogColors.dim)),
+              ),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             SizedBox(
               height: 46,
@@ -708,7 +728,8 @@ class _ConversationPageState extends State<ConversationPage> {
 class _Cover {
   final InputImage image;
   final int pixels;
-  const _Cover(this.image, this.pixels);
+  final String original; // name of the file chosen
+  const _Cover(this.image, this.pixels, this.original);
 }
 
 /// Before sending a secret: the images of the phone that will carry it (as
@@ -717,7 +738,8 @@ class _SecretSheet extends StatefulWidget {
   final Strings t;
   final int bits;
   final String? what; // the hidden file (name · size), null for a text
-  const _SecretSheet({required this.t, required this.bits, this.what});
+  final int? maxPixels; // bigger images are made smaller
+  const _SecretSheet({required this.t, required this.bits, this.what, this.maxPixels});
 
   @override
   State<_SecretSheet> createState() => _SecretSheetState();
@@ -745,10 +767,18 @@ class _SecretSheetState extends State<_SecretSheet> {
     super.dispose();
   }
 
-  static _Cover? _cover(InputImage im) {
+  bool _resizing = false;
+  bool _resized = false;
+
+  Future<_Cover?> _cover(InputImage im) async {
     try {
       final (w, h) = imageSize(im);
-      return _Cover(im, w * h);
+      final most = widget.maxPixels;
+      if (most == null || w * h <= most) return _Cover(im, w * h, im.name);
+      final small = await shrinkCoverAside(im, most);
+      final (sw, sh) = imageSize(small);
+      _resized = true;
+      return _Cover(small, sw * sh, im.name);
     } catch (_) {
       return null;
     }
@@ -759,11 +789,12 @@ class _SecretSheetState extends State<_SecretSheet> {
     final files = await FilePicker.pickFiles(
         type: FileType.custom, allowedExtensions: [for (final e in exts) e.substring(1)]);
     if (files.isEmpty || !mounted) return;
+    if (widget.maxPixels != null) setState(() => _resizing = true);
     var unreadable = false;
     final added = <_Cover>[];
     for (final f in files) {
-      if (_covers.any((c) => c.image.name == f.name) || added.any((c) => c.image.name == f.name)) continue;
-      final c = _cover(InputImage(f.name, await f.readAsBytes()));
+      if (_covers.any((c) => c.original == f.name) || added.any((c) => c.original == f.name)) continue;
+      final c = await _cover(InputImage(f.name, await f.readAsBytes()));
       if (c == null) {
         unreadable = true;
       } else {
@@ -772,6 +803,7 @@ class _SecretSheetState extends State<_SecretSheet> {
     }
     if (!mounted) return;
     setState(() {
+      _resizing = false;
       _covers.addAll(added);
       _problem = unreadable ? t('image_unreadable') : null;
     });
@@ -851,14 +883,22 @@ class _SecretSheetState extends State<_SecretSheet> {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(_problem!, style: const TextStyle(color: FogColors.warning)),
               ),
+            if (_resized)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(t('covers_resized'), style: const TextStyle(fontSize: 12, color: FogColors.dim)),
+              ),
             const SizedBox(height: 8),
-            SharpButton(_covers.isEmpty ? t('choose_images') : t('add_images'),
-                icon: _covers.isEmpty ? Icons.image_outlined : Icons.add, expand: true, onPressed: _choose),
+            if (_resizing)
+              const Padding(padding: EdgeInsets.all(8), child: Center(child: CircularProgressIndicator()))
+            else
+              SharpButton(_covers.isEmpty ? t('choose_images') : t('add_images'),
+                  icon: _covers.isEmpty ? Icons.image_outlined : Icons.add, expand: true, onPressed: _choose),
             FieldLabel(t('visible_caption')),
             FogField(controller: _caption, hint: t('visible_caption_hint'), action: TextInputAction.done),
             const SizedBox(height: 16),
             SharpButton(t('send_secret'), icon: Icons.lock, primary: true, expand: true,
-                onPressed: !_enough
+                onPressed: !_enough || _resizing
                     ? null
                     : () => Navigator.pop(context, ([for (final c in _covers) c.image], _caption.text.trim()))),
           ]),

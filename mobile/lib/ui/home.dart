@@ -1,5 +1,6 @@
 // Home screen: the logo and two buttons, Eole & Achlys (encryption and
-// decryption: the wind and the mist) and Hermes (the messenger: Telegram).
+// decryption: the wind and the mist) and Hermes (the messenger: Telegram or
+// email).
 // Settings and Help are in the top corner, "Buy me a coffee" at the bottom.
 import 'dart:async';
 import 'dart:io';
@@ -11,6 +12,10 @@ import 'package:url_launcher/url_launcher.dart';
 import 'app_state.dart';
 import 'decrypt_page.dart';
 import 'encrypt_page.dart';
+import '../mail/mail_format.dart' show isMailChat;
+import '../mail/mail_page.dart';
+import '../mail/mail_service.dart';
+import '../messaging/chat_service.dart';
 import '../telegram/notifier.dart';
 import '../telegram/secret_detector.dart';
 import '../telegram/telegram_page.dart';
@@ -35,33 +40,42 @@ class Home extends StatefulWidget {
   State<Home> createState() => _HomeState();
 }
 
-class _HomeState extends State<Home> {
-  // Telegram lives as long as the app: secrets are still detected after
+class _HomeState extends State<Home> with WidgetsBindingObserver {
+  // Telegram and the mail as long as the app: secrets are still detected after
   // leaving Hermes (a counter shows on its button).
   final _telegram = TelegramService();
   late final _secrets = SecretDetector(_telegram);
-  late final _notifier = MessageNotifier(widget.state, _telegram, _secrets);
+  final _mail = MailService();
+  late final _mailSecrets = SecretDetector(_mail);
+  late final _notifier = MessageNotifier(widget.state, [_secrets, _mailSecrets]);
   StreamSubscription<int>? _tapSub;
   bool _permissionAsked = false;
 
   @override
   void initState() {
     super.initState();
-    _telegram.addListener(_onTelegram);
+    WidgetsBinding.instance.addObserver(this);
+    _telegram.addListener(_onSignedIn);
+    _mail.addListener(_onSignedIn);
     _startBackground();
   }
 
-  /// Notifications, and Telegram itself if the user is signed in (so that
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      _mail.setForeground(state == AppLifecycleState.resumed);
+
+  /// Notifications, and the services the user is signed in to (so that
   /// messages are notified without opening Hermes first).
   Future<void> _startBackground() async {
     final launchChat = await _notifier.init();
     _tapSub = _notifier.taps.listen(_openChat);
+    unawaited(_mail.ensureStarted());
     if (await TelegramService.hadSession()) await _telegram.ensureStarted();
     if (launchChat != null) _openChat(launchChat);
   }
 
-  void _onTelegram() {
-    if (_telegram.state == TgState.ready && !_permissionAsked) {
+  void _onSignedIn() {
+    if ((_telegram.state == TgState.ready || _mail.state == MailState.ready) && !_permissionAsked) {
       _permissionAsked = true;
       _notifier.askPermission();
     }
@@ -69,11 +83,15 @@ class _HomeState extends State<Home> {
 
   @override
   void dispose() {
-    _telegram.removeListener(_onTelegram);
+    WidgetsBinding.instance.removeObserver(this);
+    _telegram.removeListener(_onSignedIn);
+    _mail.removeListener(_onSignedIn);
     _tapSub?.cancel();
     _notifier.dispose();
     _secrets.dispose();
+    _mailSecrets.dispose();
     _telegram.dispose();
+    _mail.dispose();
     super.dispose();
   }
 
@@ -95,20 +113,27 @@ class _HomeState extends State<Home> {
   void _openCrypto() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CryptoScreen(state: widget.state)));
 
   void _openHermes({int? openChatId}) {
-    _telegram.ensureStarted(); // TDLib starts with Hermes the first time
+    if (openChatId != null) widget.state.hermesMail = isMailChat(openChatId);
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => HermesScreen(
-          state: widget.state, service: _telegram, secrets: _secrets, notifier: _notifier, openChatId: openChatId),
+        state: widget.state,
+        telegram: _telegram,
+        telegramSecrets: _secrets,
+        mail: _mail,
+        mailSecrets: _mailSecrets,
+        notifier: _notifier,
+        openChatId: openChatId,
+      ),
     ));
   }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.state, _secrets]),
+      listenable: Listenable.merge([widget.state, _secrets, _mailSecrets]),
       builder: (context, _) {
         final t = widget.state.t;
-        final unread = _secrets.unreadTotal;
+        final unread = _secrets.unreadTotal + _mailSecrets.unreadTotal;
         return Scaffold(
           body: SafeArea(
             child: Column(children: [
@@ -342,13 +367,14 @@ class _HomeState extends State<Home> {
   }
 }
 
-/// One half of [Encrypt | Decrypt]: blue when selected.
+/// One half of [Encrypt | Decrypt] or [Telegram | Mail]: blue when selected.
 class _ModeTab extends StatelessWidget {
   final String label;
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
-  const _ModeTab(this.label, this.icon, this.selected, this.onTap);
+  final int badge; // secrets not read yet
+  const _ModeTab(this.label, this.icon, this.selected, this.onTap, {super.key, this.badge = 0});
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -368,6 +394,12 @@ class _ModeTab extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
               ),
+              if (badge > 0) ...[
+                const SizedBox(width: 8),
+                const Icon(Icons.lock, size: 13),
+                const SizedBox(width: 2),
+                Text('$badge', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              ],
             ]),
           ),
         ),
@@ -517,56 +549,130 @@ class _CryptoScreenState extends State<CryptoScreen> {
       );
 }
 
-/// Hermes: the Telegram messaging, with a button to log out of Telegram.
-class HermesScreen extends StatelessWidget {
+/// Hermes: [Telegram | Mail], each with its own sign-in, chats and log-out.
+class HermesScreen extends StatefulWidget {
   final AppState state;
-  final TelegramService service;
-  final SecretDetector secrets;
+  final TelegramService telegram;
+  final SecretDetector telegramSecrets;
+  final MailService mail;
+  final SecretDetector mailSecrets;
   final MessageNotifier? notifier;
   final int? openChatId; // a tapped notification
-  const HermesScreen(
-      {super.key, required this.state, required this.service, required this.secrets, this.notifier, this.openChatId});
+  const HermesScreen({
+    super.key,
+    required this.state,
+    required this.telegram,
+    required this.telegramSecrets,
+    required this.mail,
+    required this.mailSecrets,
+    this.notifier,
+    this.openChatId,
+  });
 
+  @override
+  State<HermesScreen> createState() => _HermesScreenState();
+}
+
+class _HermesScreenState extends State<HermesScreen> {
   static const _signedIn = {TgState.ready, TgState.waitCode, TgState.waitPassword, TgState.unsupported};
 
-  Future<void> _logOut(BuildContext context) async {
-    final t = state.t;
-    if (!await confirmFog(context, t('tg_logout'), t('tg_logout_question'), yes: t('yes'), no: t('no'))) return;
+  late bool _mail = widget.state.hermesMail;
+  late int? _open = widget.openChatId; // opened once, not again when changing sides
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  /// A service only starts once its side is shown.
+  void _start() => _mail ? widget.mail.ensureStarted() : widget.telegram.ensureStarted();
+
+  void _show(bool mail) {
+    if (mail == _mail) return;
+    setState(() {
+      _mail = mail;
+      _open = null;
+    });
+    widget.state.hermesMail = mail;
+    _start();
+  }
+
+  Future<void> _logOut() async {
+    final t = widget.state.t;
+    final ChatService service = _mail ? widget.mail : widget.telegram;
+    final (title, question) =
+        _mail ? (t('mail_logout'), t('mail_logout_question')) : (t('tg_logout'), t('tg_logout_question'));
+    final mail = _mail;
+    if (!await confirmFog(context, title, question, yes: t('yes'), no: t('no'))) return;
     try {
-      await service.logOut();
-    } on TgError catch (e) {
-      if (context.mounted) {
-        await showFogMessage(context, t('tg_logout'), t('tg_error', {'error': e.message}), kind: MessageKind.error);
-      }
+      await (mail ? widget.mail.signOut() : widget.telegram.logOut());
+    } on ServiceError catch (e) {
+      if (mounted) await showFogMessage(context, title, service.describe(t, e), kind: MessageKind.error);
     }
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([state, service]),
+        listenable: Listenable.merge(
+            [widget.state, widget.telegram, widget.mail, widget.telegramSecrets, widget.mailSecrets]),
         builder: (context, _) {
-          final t = state.t;
+          final t = widget.state.t;
+          final signedIn =
+              _mail ? widget.mail.state == MailState.ready : _signedIn.contains(widget.telegram.state);
+          final open = _open;
           return Scaffold(
             appBar: AppBar(
               backgroundColor: FogColors.banner,
               foregroundColor: Colors.white,
               title: const Text('Hermes'),
               actions: [
-                if (_signedIn.contains(service.state))
+                if (signedIn)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: TextButton.icon(
-                      key: const Key('tg_logout'),
+                      key: Key(_mail ? 'mail_logout' : 'tg_logout'),
                       style: TextButton.styleFrom(foregroundColor: Colors.white),
                       icon: const Icon(Icons.logout, size: 20),
                       label: Text(t('logout_short')),
-                      onPressed: () => _logOut(context),
+                      onPressed: _logOut,
                     ),
                   ),
               ],
             ),
-            body: SafeArea(top: false, child: TelegramPage(
-                    state: state, service: service, secrets: secrets, notifier: notifier, openChatId: openChatId)),
+            body: SafeArea(
+              top: false,
+              child: Column(children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Row(children: [
+                    Expanded(
+                      child: _ModeTab('Telegram', Icons.send_outlined, !_mail, () => _show(false),
+                          key: const Key('hermes_telegram'), badge: widget.telegramSecrets.unreadTotal),
+                    ),
+                    Expanded(
+                      child: _ModeTab(t('mail'), Icons.mail_outline, _mail, () => _show(true),
+                          key: const Key('hermes_mail'), badge: widget.mailSecrets.unreadTotal),
+                    ),
+                  ]),
+                ),
+                Expanded(
+                  child: _mail
+                      ? MailPage(
+                          state: widget.state,
+                          service: widget.mail,
+                          secrets: widget.mailSecrets,
+                          notifier: widget.notifier,
+                          openChatId: open != null && isMailChat(open) ? open : null)
+                      : TelegramPage(
+                          state: widget.state,
+                          service: widget.telegram,
+                          secrets: widget.telegramSecrets,
+                          notifier: widget.notifier,
+                          openChatId: open != null && !isMailChat(open) ? open : null),
+                ),
+              ]),
+            ),
           );
         },
       );

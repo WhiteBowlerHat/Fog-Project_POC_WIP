@@ -11,17 +11,17 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../messaging/chat_service.dart';
 import '../ui/app_state.dart';
 import '../ui/secure_screen.dart';
 import '../ui/strings.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'fog_store.dart';
-import 'telegram_service.dart';
 
 class KeyPage extends StatefulWidget {
   final AppState state;
-  final TgChat chat;
+  final ChatEntry chat;
   const KeyPage({super.key, required this.state, required this.chat});
 
   @override

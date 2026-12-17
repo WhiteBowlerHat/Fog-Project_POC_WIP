@@ -12,8 +12,8 @@ decrypted on the phone, and images made on the phone can be decrypted on a PC.
 
 - A home screen with the logo and two buttons: **Eole & Achlys** (the wind and
   the mist: **Encrypt** | **Decrypt**, each panel keeps its contents when
-  switching) and **Hermes** (the messenger: Telegram, with a *Log out* button
-  in its bar). Settings and Help are in the top corner of the home screen.
+  switching) and **Hermes** (the messenger: **Telegram** | **Mail**, with a *Log
+  out* button in its bar). Settings and Help are in the top corner of the home screen.
 - **Encrypt**: key typed twice, *Nonce in the metadata*, *Non-native images*
   (JPG, TIFF, BMP, WEBP converted to PNG, formats chosen in Settings), file to
   hide, input images with their capacity (green ✓ OK / red missing amount),
@@ -28,7 +28,13 @@ decrypted on the phone, and images made on the phone can be decrypted on a PC.
 Images must stay lossless PNG: send them **as files**, never as photos in a
 messaging app (it converts them and the hidden data is lost).
 
-## Hermes: messages (Telegram)
+## Hermes: messages
+
+Hermes works over two services, chosen at the top of its screen (the last one
+used comes back first): **Telegram** and **Mail**. The chats, the keys, the
+secrets and the notifications work the same way in both.
+
+### Telegram
 
 Fog can send and read hidden messages through your own Telegram account, with
 no server of its own: Fog is a Telegram client (official TDLib library) like
@@ -108,6 +114,45 @@ the official apps.
   no composer.
 - Not handled: sign-up of new accounts, e-mail login, QR login.
 
+### Mail
+
+The user signs in to their own mailbox (IMAP to read, SMTP to send); the
+conversations are sorted by the address of the correspondent. No server of our
+own: Fog is a mail app like any other.
+
+- **Normal messages are ordinary emails, not encrypted**: the app says so
+  before signing in and above the composer. The lock hides a message or files
+  in images, with the key of the chat, exactly as over Telegram.
+- **What is shown**: the emails sent by Fog, recognized by an invisible header
+  (`X-Fog: 1 <random id>`), and the replies to them written in an ordinary mail
+  app (same thread, from someone the user wrote to; the quoted text is
+  removed). The rest of the mailbox is never shown. The last 500 emails of
+  INBOX and of Sent are looked at (headers only).
+- **Check of the sender**: the user's provider writes in each email whether the
+  sender's domain is genuine (`Authentication-Results`: DMARC, DKIM, SPF). Fog
+  only believes the headers of that provider, for Gmail, iCloud, Yahoo and GMX;
+  a message is marked *Sender not confirmed* or *probably forged* otherwise (no
+  notification for a forged one). With the other providers, a line says that
+  the senders are not checked. A secret that opens with the key of the chat
+  always comes from someone who has the key.
+- **Providers**: Gmail, Orange, Free, La Poste, SFR, iCloud, Yahoo and GMX are
+  known; the servers of another one can be typed. Gmail, iCloud and Yahoo need
+  an *app password* (the form explains it and opens the page). Outlook /
+  Hotmail, Proton and Tuta do not let other apps in with a password: not
+  handled.
+- Always encrypted connections (TLS, certificate checked). The password is in
+  the phone's secure storage and only goes to the provider. Logging out erases
+  it, with the attachments kept in the temporary folder.
+- 14 MB of files per email at most (more: several emails, the secret is put
+  together by its nonce). Images above 4 megapixels are made smaller before
+  hiding a secret in them.
+- Limits: new emails are looked for every 20 seconds while Fog is open (every
+  minute in the background, until the system stops it); an email may land in
+  the spam folder, where Fog does not look.
+- Code: `lib/mail/`. IMAP / SMTP come from
+  [`enough_mail`](https://pub.dev/packages/enough_mail) (MPL 2.0, unmodified).
+  Tested with a small mail server in the memory of the tests.
+
 TDLib binaries come from the `tdlib` package (prebuilt by third parties,
 checked by SHA-256 when building): about 14-20 MB per architecture (about 6 MB compressed in the APK).
 
@@ -122,12 +167,16 @@ mobile/
 │   │   ├── images.dart     # decoding to RGB/RGBA, fingerprints, PNG + Nonce chunk
 │   │   ├── fog_engine.dart # hide() / recover()
 │   │   └── container.dart  # .fog files (ZIP + manifest)
-│   ├── telegram/           # TDLib service, secret detection, chat keys, cover bank, screens
+│   ├── messaging/          # what Hermes asks of a service (chat_service.dart), list of chats
+│   ├── telegram/           # TDLib service, secret detection, chat keys, conversation
+│   ├── mail/               # email: rules (mail_format.dart), mailbox, sign-in
 │   ├── ui/                 # Flutter interface
 │   └── main.dart
 ├── test/
 │   ├── engine_test.dart    # the Dart engine against the Python engine
 │   ├── widget_test.dart    # the interface
+│   ├── hermes_test.dart    # Telegram | Mail, a conversation by email
+│   ├── mail_*_test.dart    # rules of the emails, two accounts writing to each other
 │   ├── screenshots_test.dart
 │   └── fixtures/           # reference values and images made by the Python engine
 └── tool/make_test_vectors.py

@@ -15,6 +15,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fog_mobile/main.dart';
 import 'package:fog_mobile/version.dart';
+import 'package:fog_mobile/mail/mail_format.dart';
+import 'package:fog_mobile/mail/mail_service.dart';
+import 'package:fog_mobile/messaging/chat_service.dart';
 import 'package:fog_mobile/telegram/conversation_page.dart';
 import 'package:fog_mobile/telegram/fog_store.dart';
 import 'package:fog_mobile/telegram/key_page.dart';
@@ -22,7 +25,10 @@ import 'package:fog_mobile/telegram/telegram_page.dart';
 import 'package:fog_mobile/telegram/secret_detector.dart';
 import 'package:fog_mobile/telegram/telegram_service.dart';
 import 'package:fog_mobile/ui/app_state.dart';
+import 'package:fog_mobile/ui/home.dart';
 import 'package:fog_mobile/ui/theme.dart';
+
+import 'hermes_test.dart' show FakeMailbox;
 
 Future<void> _loadFonts() async {
   final dir = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
@@ -41,10 +47,10 @@ Future<void> _loadFonts() async {
 
 /// A chat without Telegram: fixed messages, the picture comes from the fixtures.
 class _FakeTelegram extends TelegramService {
-  final List<TgMessage> messages;
+  final List<ChatMessage> messages;
   _FakeTelegram(this.messages);
   @override
-  Future<List<TgMessage>> history(int chatId, {int before = 0, int count = 60}) async =>
+  Future<List<ChatMessage>> history(int chatId, {int before = 0, int count = 60}) async =>
       before == 0 ? messages : [];
   @override
   Future<void> openChat(int chatId) async {}
@@ -61,20 +67,20 @@ class _FakeChats extends _FakeTelegram {
   _FakeChats()
       : super([
           for (final (id, out, text) in [(2, true, 'À bientôt !'), (1, false, 'Je supprime mon compte demain.')])
-            TgMessage(
-                id: id, chatId: 2, date: DateTime(2026, 12, 1, 18, id), outgoing: out, kind: TgKind.text, text: text),
+            ChatMessage(
+                id: id, chatId: 2, date: DateTime(2026, 12, 1, 18, id), outgoing: out, kind: ContentKind.text, text: text),
         ]) {
     state = TgState.ready;
   }
   @override
-  Future<List<TgChat>> chats({int limit = 200}) async => [
-        TgChat(1, 'Alice', true,
-            last: TgMessage(
-                id: 1, chatId: 1, date: DateTime(2026, 12, 12, 18, 30), outgoing: false, kind: TgKind.text, text: 'On se voit demain ?')),
-        TgChat(2, 'Deleted Account', true, deleted: true),
-        TgChat(3, 'Projet Fog', false),
-        TgChat(4, 'Deleted Account', true, deleted: true),
-        TgChat(5, 'Bob', true),
+  Future<List<ChatEntry>> chats({int limit = 200}) async => [
+        ChatEntry(1, 'Alice', true,
+            last: ChatMessage(
+                id: 1, chatId: 1, date: DateTime(2026, 12, 12, 18, 30), outgoing: false, kind: ContentKind.text, text: 'On se voit demain ?')),
+        ChatEntry(2, 'Deleted Account', true, deleted: true),
+        ChatEntry(3, 'Projet Fog', false),
+        ChatEntry(4, 'Deleted Account', true, deleted: true),
+        ChatEntry(5, 'Bob', true),
       ];
 }
 
@@ -82,9 +88,9 @@ class _FakeSecrets extends SecretDetector {
   final Map<int, Reveal> reveals;
   _FakeSecrets(super.tg, this.reveals);
   @override
-  Future<Reveal> check(TgMessage m, {bool confirmed = false}) async => reveals[m.id] ?? Reveal.none;
+  Future<Reveal> check(ChatMessage m, {bool confirmed = false}) async => reveals[m.id] ?? Reveal.none;
   @override
-  Future<void> learn(Iterable<TgMessage> list) async {}
+  Future<void> learn(Iterable<ChatMessage> list) async {}
 }
 
 void main() {
@@ -145,20 +151,20 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({'chat_key_1': 'k'});
     final state = await AppState.load();
     final now = DateTime.now();
-    TgMessage msg(int id, bool out, int minutes, TgKind kind, {String text = '', String file = '', int album = 0}) =>
-        TgMessage(
+    ChatMessage msg(int id, bool out, int minutes, ContentKind kind, {String text = '', String file = '', int album = 0}) =>
+        ChatMessage(
             id: id, chatId: 1, date: now.subtract(Duration(minutes: minutes)), outgoing: out, kind: kind,
             text: text, fileName: file, fileId: file.isEmpty ? 0 : 7, size: 2400000, albumId: album);
     final tg = _FakeTelegram([
-      msg(9, true, 0, TgKind.document, file: 'IMG_20261208_170307.png', album: 77),
-      msg(8, true, 0, TgKind.document, file: 'IMG_20261208_170306.png', album: 77),
-      msg(7, true, 0, TgKind.document, text: 'Le week-end en photos', file: 'IMG_20261208_170305.png', album: 77),
-      msg(6, true, 1, TgKind.text, text: 'Bien reçu, merci'),
-      msg(5, false, 3, TgKind.document, text: 'Regarde cette vue', file: 'IMG_20261208_101500.png'),
-      msg(4, false, 5, TgKind.document, file: 'IMG_20261208_165500.png'),
-      msg(3, true, 9, TgKind.text, text: 'Salut ! Ça va et toi ?'),
-      msg(2, false, 10, TgKind.text, text: 'Salut, ça va ?'),
-      msg(1, false, 3 * 24 * 60, TgKind.document, file: 'IMG_20261205_090000.png'), // older than the period
+      msg(9, true, 0, ContentKind.document, file: 'IMG_20261208_170307.png', album: 77),
+      msg(8, true, 0, ContentKind.document, file: 'IMG_20261208_170306.png', album: 77),
+      msg(7, true, 0, ContentKind.document, text: 'Le week-end en photos', file: 'IMG_20261208_170305.png', album: 77),
+      msg(6, true, 1, ContentKind.text, text: 'Bien reçu, merci'),
+      msg(5, false, 3, ContentKind.document, text: 'Regarde cette vue', file: 'IMG_20261208_101500.png'),
+      msg(4, false, 5, ContentKind.document, file: 'IMG_20261208_165500.png'),
+      msg(3, true, 9, ContentKind.text, text: 'Salut ! Ça va et toi ?'),
+      msg(2, false, 10, ContentKind.text, text: 'Salut, ça va ?'),
+      msg(1, false, 3 * 24 * 60, ContentKind.document, file: 'IMG_20261205_090000.png'), // older than the period
     ]);
     const sent = Reveal(SecretStatus.secret, text: 'Changement : on se retrouve au café.');
     final secrets = _FakeSecrets(tg, {
@@ -170,7 +176,7 @@ void main() {
       theme: fogTheme(),
       debugShowCheckedModeBanner: false,
       home: ConversationPage(
-          state: state, service: tg, secrets: secrets, chat: const TgChat(1, 'Alice', true)),
+          state: state, service: tg, secrets: secrets, chat: const ChatEntry(1, 'Alice', true)),
     ));
     for (var i = 0; i < 5; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
@@ -201,6 +207,42 @@ void main() {
     await tester.pump();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/conversation_secret_fr.png'));
   });
+  testWidgets('hermes by email: sign-in, chats, conversation', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({'language': 'fr', 'hermes_service': 'mail'});
+    FlutterSecureStorage.setMockInitialValues({'chat_key_${FakeMailbox.alice}': 'k'});
+    final state = await AppState.load();
+    ChatMessage msg(int id, bool out, String text, {String? warning}) => ChatMessage(
+        id: id, chatId: FakeMailbox.alice, date: DateTime(2026, 12, 1, 18, id), outgoing: out,
+        kind: ContentKind.text, text: text, warning: warning);
+    final mail = FakeMailbox([
+      msg(3, false, 'Oui, à demain !'),
+      msg(2, true, 'On se voit demain ?'),
+      msg(1, false, 'Bonjour', warning: 'mail_sender_unknown'),
+    ]);
+    final tg = TelegramService();
+    await tester.pumpWidget(MaterialApp(
+      theme: fogTheme(),
+      debugShowCheckedModeBanner: false,
+      home: HermesScreen(
+          state: state, telegram: tg, telegramSecrets: SecretDetector(tg), mail: mail, mailSecrets: SecretDetector(mail)),
+    ));
+    await settle(tester);
+    await tester.enterText(
+        find.descendant(of: find.byKey(const Key('mail_address')), matching: find.byType(TextField)), 'moi@gmail.com');
+    await settle(tester);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/mail_login_fr.png'));
+    await mail.signIn(const MailAccount(
+        address: 'moi@gmail.com', password: 'x', servers: MailServers('imap.gmail.com', 'smtp.gmail.com')));
+    await settle(tester);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/mail_chats_fr.png'));
+    await tester.tap(find.text('Alice'));
+    await settle(tester);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('screenshots/mail_conversation_fr.png'));
+  });
+
   Future<void> keyScreen(WidgetTester tester, Map<String, String> storage) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.625;
@@ -211,7 +253,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       theme: fogTheme(),
       debugShowCheckedModeBanner: false,
-      home: KeyPage(state: state, chat: const TgChat(1, 'Alice', true)),
+      home: KeyPage(state: state, chat: const ChatEntry(1, 'Alice', true)),
     ));
     await settle(tester);
   }

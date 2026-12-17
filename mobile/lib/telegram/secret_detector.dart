@@ -3,7 +3,7 @@
 // key (HMAC checked) is a secret message. Everything else is a normal message.
 //
 // A secret may be spread over many images, sent in several albums (Telegram
-// groups 10 files at most): the images of one secret all carry the same nonce,
+// groups 10 files at most) or emails: the images of one secret all carry the same nonce,
 // so they are put together by nonce, whatever album they came in, and read
 // again each time another one arrives.
 //
@@ -24,9 +24,9 @@ import 'package:flutter/foundation.dart';
 
 import '../engine/container.dart';
 import '../engine/fog_engine.dart';
+import '../messaging/chat_service.dart';
 import '../ui/engine_runner.dart';
 import 'fog_store.dart';
-import 'telegram_service.dart';
 
 enum SecretStatus {
   none, // an ordinary message (or an image without Fog data)
@@ -52,22 +52,23 @@ class Reveal {
 }
 
 class SecretFound {
-  final TgMessage message;
+  final ChatMessage message;
   final Reveal reveal;
   const SecretFound(this.message, this.reveal);
 }
 
 class SecretDetector extends ChangeNotifier {
-  final TelegramService tg;
+  final ChatService service;
   final Map<String, Future<String?>> _nonces = {}; // chat:message -> its Fog nonce (null: none)
-  final Map<String, Map<int, TgMessage>> _sets = {}; // chat:nonce -> the images of one secret
+  final Map<String, Map<int, ChatMessage>> _sets = {}; // chat:nonce -> the images of one secret
   final Map<String, Future<Reveal>> _results = {}; // chat:nonce (or chat:message for .fog) -> result
   final Map<String, Reveal> _remembered = {}; // chat:message -> secret we sent ourselves
   final Set<String> _announced = {};
   final _found = StreamController<SecretFound>.broadcast();
   final Map<int, int> _unread = {}; // chat id -> secret messages not seen yet
   final Map<int, Timer> _waiting = {}; // chat id -> images still arriving
-  StreamSubscription<TgMessage>? _sub;
+  final Map<int, List<ChatMessage>> _arrived = {}; // chat id -> these images
+  StreamSubscription<ChatMessage>? _sub;
 
   /// The chat on screen: its secrets are not counted as unread.
   int? openChat;
@@ -83,23 +84,28 @@ class SecretDetector extends ChangeNotifier {
 
   final Set<String> _confirmed = {}; // big secrets the user accepted to decrypt
 
-  SecretDetector(this.tg) {
-    _sub = tg.newMessages.listen((m) {
+  SecretDetector(this.service) {
+    _sub = service.newMessages.listen((m) {
       if (m.outgoing || !m.mayHide) return;
       // images come one by one: read once none has come for a moment
       _waiting[m.chatId]?.cancel();
-      _waiting[m.chatId] = Timer(arrivalDelay, () {
+      (_arrived[m.chatId] ??= []).add(m);
+      _waiting[m.chatId] = Timer(arrivalDelay, () async {
         _waiting.remove(m.chatId);
-        _announce(m);
+        final list = _arrived.remove(m.chatId) ?? [m];
+        await learn(list); // all the images of a secret before reading it
+        for (final x in list) {
+          await _announce(x);
+        }
       });
     });
   }
 
-  Future<void> _announce(TgMessage m) async {
+  Future<void> _announce(ChatMessage m) async {
     final r = await check(m);
     if (!r.isSecret && r.status != SecretStatus.large) return;
     final id = await _setKey(m);
-    if (!_announced.add(id)) return; // already said (more images of the same secret)
+    if (_found.isClosed || !_announced.add(id)) return; // already said (more images of the same secret)
     if (openChat != m.chatId) {
       _unread[m.chatId] = (_unread[m.chatId] ?? 0) + 1;
       notifyListeners();
@@ -122,10 +128,10 @@ class SecretDetector extends ChangeNotifier {
   /// Are images still arriving in this chat? (results not final yet)
   bool arriving(int chatId) => _waiting.containsKey(chatId);
 
-  static String _msgKey(TgMessage m) => '${m.chatId}:${m.id}';
+  static String _msgKey(ChatMessage m) => '${m.chatId}:${m.id}';
 
   /// Remembers what a message we just sent hides (no need to read it back).
-  void remember(TgMessage m, Reveal r) => _remembered[_msgKey(m)] = r;
+  void remember(ChatMessage m, Reveal r) => _remembered[_msgKey(m)] = r;
 
   /// Forgets the results of a chat (its key changed).
   void forgetChat(int chatId) {
@@ -133,11 +139,11 @@ class SecretDetector extends ChangeNotifier {
     _announced.removeWhere((k) => k.startsWith('$chatId:'));
   }
 
-  Future<String?> _nonce(TgMessage m) {
+  Future<String?> _nonce(ChatMessage m) {
     final k = _msgKey(m);
     return _nonces[k] ??= () async {
       try {
-        return readFogNonce(await tg.downloadPrefix(m.fileId, prefixBytes));
+        return readFogNonce(await service.downloadPrefix(m.fileId, prefixBytes));
       } catch (_) {
         _nonces.remove(k); // download error: try again next time
         rethrow;
@@ -146,7 +152,7 @@ class SecretDetector extends ChangeNotifier {
   }
 
   /// The key of the result: the secret's nonce, or the message for a .fog file.
-  Future<String> _setKey(TgMessage m) async {
+  Future<String> _setKey(ChatMessage m) async {
     if (m.isFogFile) return _msgKey(m);
     final n = await _nonce(m);
     return n == null ? _msgKey(m) : '${m.chatId}:n$n';
@@ -154,7 +160,7 @@ class SecretDetector extends ChangeNotifier {
 
   /// Puts the images of a loaded history in their sets before reading them,
   /// so that a secret spread over many images is read once, not once per image.
-  Future<void> learn(Iterable<TgMessage> list) async {
+  Future<void> learn(Iterable<ChatMessage> list) async {
     final withKey = <int, bool>{};
     for (final m in list) {
       if (!m.isPngFile || _remembered.containsKey(_msgKey(m))) continue;
@@ -176,7 +182,7 @@ class SecretDetector extends ChangeNotifier {
   /// Does this message hide something? Ordinary messages answer at once; the
   /// images of a secret give the same result, with all their ids. A big
   /// secret answers SecretStatus.large until `confirmed` is given once.
-  Future<Reveal> check(TgMessage m, {bool confirmed = false}) async {
+  Future<Reveal> check(ChatMessage m, {bool confirmed = false}) async {
     if (!m.mayHide) return Reveal.none;
     final mine = _remembered[_msgKey(m)];
     if (mine != null) return mine;
@@ -209,18 +215,18 @@ class SecretDetector extends ChangeNotifier {
     }
   }
 
-  Future<Reveal> _readFog(TgMessage m) async {
+  Future<Reveal> _readFog(ChatMessage m) async {
     try {
-      final pkg = unpackFog(await File(await tg.downloadPath(m.fileId)).readAsBytes());
+      final pkg = unpackFog(await File(await service.downloadPath(m.fileId)).readAsBytes());
       return await _recover(m.chatId, pkg.images, pkg.nonce, {m.id});
     } on FogException {
       return Reveal.none;
     }
   }
 
-  Future<Reveal> _readSet(int chatId, List<TgMessage> set) async {
+  Future<Reveal> _readSet(int chatId, List<ChatMessage> set) async {
     final images = [
-      for (final x in set) InputImage(x.fileName, await File(await tg.downloadPath(x.fileId)).readAsBytes()),
+      for (final x in set) InputImage(x.fileName, await File(await service.downloadPath(x.fileId)).readAsBytes()),
     ];
     return _recover(chatId, images, null, {for (final x in set) x.id});
   }

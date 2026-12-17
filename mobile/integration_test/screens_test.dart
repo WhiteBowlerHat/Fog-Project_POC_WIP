@@ -19,8 +19,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fog_mobile/engine/fog_engine.dart';
 import 'package:fog_mobile/main.dart';
 import 'package:fog_mobile/version.dart';
+import 'package:fog_mobile/messaging/chat_service.dart';
 import 'package:fog_mobile/telegram/key_page.dart';
-import 'package:fog_mobile/telegram/telegram_service.dart';
 import 'package:fog_mobile/ui/app_state.dart';
 import 'package:fog_mobile/ui/theme.dart';
 
@@ -93,7 +93,7 @@ void main() {
   testWidgets('keys: QR code, scan screen, password (secure screen channel)', (tester) async {
     final state = await frenchState();
     await const FlutterSecureStorage().deleteAll(); // real keychain
-    const chat = TgChat(1, 'Alice', true);
+    const chat = ChatEntry(1, 'Alice', true);
     await tester.pumpWidget(MaterialApp(
       theme: fogTheme(),
       debugShowCheckedModeBanner: false,
